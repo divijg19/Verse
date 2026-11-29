@@ -247,6 +247,7 @@ jobs:
           go build -tags netgo -ldflags="-s -w" -o publish ./cmd/publish
           go build -tags netgo -ldflags="-s -w" -o verse-publish ./cmd/verse-publish
           go build -tags netgo -ldflags="-s -w" -o verse-artifact ./cmd/verse-artifact
+          go build -tags netgo -ldflags="-s -w" -o verse-cleanup ./cmd/verse-cleanup
 
       - name: Create the disposable test database
         # The truncating tests must target a database whose name marks it disposable, so they can
@@ -424,8 +425,11 @@ jobs:
 
           # R20: a table created by the migration role AFTER db/roles.sql ran. No per-table GRANT
           # is issued for this table, so the default privileges in db/roles.sql are the only thing
-          # that can make the assertions below pass. A serial column, unlike an identity column,
-          # has a real sequence whose USAGE privilege the INSERT below must exercise.
+          # that can make the assertions below pass. A serial column's sequence is a separate
+          # object whose USAGE the INSERT below must exercise; an identity column's INSERT does not
+          # require caller USAGE, so it would not test the sequence grant.
+          psql "postgres://verse:verse@localhost:5432/verse" -v ON_ERROR_STOP=1 -c \
+            'DROP TABLE IF EXISTS verse_r20_probe'
           psql "postgres://verse:verse@localhost:5432/verse" -v ON_ERROR_STOP=1 -c '
             CREATE TABLE verse_r20_probe (
               id serial,

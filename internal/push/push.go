@@ -410,7 +410,7 @@ func (c Config) Read(ctx context.Context) ([]byte, error) {
 // unpublished. The schedule is the safety net.
 func (c Config) Deploy(ctx context.Context, digest string) error {
 	if c.Repository == "" || c.GitHubToken == "" {
-		return errors.New("the deploy cannot be requested: GITHUB_REPOSITORY and GITHUB_TOKEN are both required")
+		return errors.New("the deploy cannot be requested: GITHUB_REPOSITORY and GITHUB_DISPATCH_TOKEN are both required")
 	}
 
 	payload := map[string]any{"event_type": "publish"}

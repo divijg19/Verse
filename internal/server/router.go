@@ -461,7 +461,7 @@ func NewRouter() (*chi.Mux, error) {
 // no symlink and no misconfigured root can reach a file that is not named here. The path is never
 // joined onto the root and then validated afterwards; it is matched, and only then opened.
 //
-// Two files in the asset directory are deliberately absent. input.css is a build input, not an
+// Three files in the asset directory are deliberately absent. input.css is a build input, not an
 // asset, and publishing it tells a reader which stylesheet framework and version produced the page.
 // VENDOR.md and VENDOR.sha256 exist to be read by a human doing a supply-chain check, which is not
 // the same thing as being served to a browser.

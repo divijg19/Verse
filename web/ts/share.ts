@@ -1,14 +1,14 @@
 // The author's Share actions.
 //
-// The Share screen has a picker and four actions. Copy Text and Card Export use the shared module,
-// so they mean the same thing here as they do on the reader's site. Copy Link is different: a draft
-// has no public address, so the button is disabled until the work is published. Private Link mints a
-// short-lived, one-work session and copies the URL for the author to hand out; a guest's suggestions
-// come back through the work's history, where the author can apply them deliberately.
+// The Share screen has a work picker, copy actions and link-management actions. Copy Text and Card
+// Export use the shared module, so they mean the same thing here as on the reader's site. Copy
+// Link is disabled for a draft, because there is no reader address to hand out. Private Link is a
+// short-lived capability; the guest session is exchanged through the /s/{token} route. Public Link
+// is permanent until revoked, with New, Rotate and Revoke as explicit repairs.
 //
-// The works' bodies are not in this page's markup. A small authenticated endpoint supplies the
-// selected work on demand, which keeps the page light and means the text is read from the database
-// at the moment it is copied rather than from a copy embedded in the HTML.
+// Work bodies and public suggestions are not in this page's markup. The selected-work endpoint is
+// fetched on every picker change and link mutation and stays small; the suggestions endpoint is
+// fetched only when the overlay opens, and reports failure explicitly rather than looking empty.
 
 import { copyText, savePNG, type ShareWork } from "./share_card";
 import { lockBodyScroll, unlockBodyScroll } from "./scroll_lock";
@@ -110,6 +110,9 @@ let suggestionsOpener: HTMLButtonElement | null = null;
 
 /** The counted body lock is module state because an HTMX swap can remove the dialog before close. */
 let suggestionsLocked = false;
+
+/** One fetch per open: a double click must not issue a second large request or steal the opener. */
+let suggestionsLoading = false;
 
 /**
  * The Share surface can arrive two ways: as a full page load, or as an HTMX swap into #screen.
@@ -252,7 +255,7 @@ function linkButtons(
   return group;
 }
 
-/** Formats an expiry as a short, local, readable instant. */
+/** Formats a stored instant in the browser's local time, for link dates only. */
 function formatTime(raw: string): string {
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) {
@@ -264,6 +267,24 @@ function formatTime(raw: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+/**
+ * Mirrors History's `Jan 2, 2006 15:04 UTC`: a fixed English month, unpadded day, zero-padded
+ * 24-hour time and an explicit UTC suffix. Suggestion metadata must read the same in both author
+ * surfaces; link dates above stay in the browser's local time.
+ */
+function formatUTC(raw: string): string {
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) {
+    return "unknown";
+  }
+  const month = "JanFebMarAprMayJunJulAugSepOctNovDec".slice(
+    date.getUTCMonth() * 3,
+    date.getUTCMonth() * 3 + 3,
+  );
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${month} ${date.getUTCDate()}, ${date.getUTCFullYear()} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
 }
 
 /** The suggestions dialog, found at use time because an HTMX swap replaces the surface. */
@@ -312,7 +333,7 @@ function renderSuggestions(
     bubble.className = "verse-suggestion-bubble";
     const meta = document.createElement("p");
     meta.className = "verse-suggestion-meta";
-    meta.textContent = `${submission.guestName || "Anonymous"} · ${formatTime(submission.createdAt)}`;
+    meta.textContent = `${submission.guestName || "Anonymous"} · ${formatUTC(submission.createdAt)}`;
     const text = document.createElement("pre");
     text.className = "verse-suggestion-text";
     text.textContent = submission.content;
@@ -364,6 +385,9 @@ function wireSuggestions(): void {
 
 /** Fetches fresh suggestions on open so a withdrawn work or revoked link cannot show cached text. */
 async function openSuggestions(opener: HTMLButtonElement): Promise<void> {
+  if (suggestionsLoading) {
+    return;
+  }
   const dialog = suggestionsDialog();
   if (!dialog || dialog.open) {
     return;
@@ -373,7 +397,9 @@ async function openSuggestions(opener: HTMLButtonElement): Promise<void> {
     return;
   }
   suggestionsOpener = opener;
+  suggestionsLoading = true;
   const data = await fetchSubmissions(workID);
+  suggestionsLoading = false;
   // An HTMX swap during the request replaces the dialog. Never show another work's text in a
   // detached element, and never clear an opener that a later open already claimed.
   const current = suggestionsDialog();
@@ -577,7 +603,7 @@ function syncLinkButton(select: HTMLSelectElement): void {
   }
 }
 
-/** Wires the four actions in the current page. */
+/** Wires the picker, link actions and suggestion overlay for the current Share surface. */
 function init(): void {
   const select = picker();
   if (!select || select.dataset.shareWired === "true") {

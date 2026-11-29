@@ -72,10 +72,10 @@ GRANT SELECT, INSERT ON poem_versions TO verse_runtime;
 
 -- The sequence behind poem_versions.seq (GENERATED ALWAYS AS IDENTITY).
 --
--- Required, and easy to miss: an INSERT that omits an identity column still draws from its
--- sequence, so without USAGE the insert fails at run time with "permission denied for sequence"
--- rather than at deploy time. The failure appears the first time an author edits a work, which is
--- the worst possible moment to discover a missing grant.
+-- An identity column's INSERT does not require caller USAGE on its internal sequence, but a serial
+-- column's sequence is a separate object that does. Keeping this grant means a future serial table
+-- cannot fail at first write with "permission denied for sequence" rather than at deploy time. The
+-- CI probe deliberately uses a serial column so this grant is actually exercised.
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO verse_runtime;
 
 -- private_links and work_proposals: the private-link feature.
