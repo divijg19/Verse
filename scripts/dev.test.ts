@@ -71,7 +71,10 @@ describe("mergeEnvAt", () => {
     mergeEnvAt(path);
 
     const contents = readFileSync(path, "utf8");
-    expect(contents.split("DATABASE_URL=").length - 1).toBe(1);
+    expect(
+      contents.split("\n").filter((line) => /^\s*DATABASE_URL=/.test(line))
+        .length,
+    ).toBe(1);
     expect(contents).not.toContain("db.example.com");
     expect(contents).toContain(`DATABASE_URL=${localDatabaseURL}`);
   });
@@ -93,7 +96,10 @@ describe("mergeEnvAt", () => {
     mergeEnvAt(path);
 
     const contents = readFileSync(path, "utf8");
-    expect(contents.split("DATABASE_URL=").length - 1).toBe(1);
+    expect(
+      contents.split("\n").filter((line) => /^\s*DATABASE_URL=/.test(line))
+        .length,
+    ).toBe(1);
     expect(contents).not.toContain("db.example.com");
   });
 

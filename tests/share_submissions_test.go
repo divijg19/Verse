@@ -168,6 +168,46 @@ func TestShareSubmissionsOrderEmptyAndRevoked(t *testing.T) {
 	}
 }
 
+// TestShareSubmissionsPayloadHasExactlyThreeKeys proves the overlay endpoint cannot acquire a work
+// body or another surface's field: its whole contract is list, total and availability.
+func TestShareSubmissionsPayloadHasExactlyThreeKeys(t *testing.T) {
+	connectTestDB(t)
+	truncatePoems(t)
+
+	id := insertPoem(t, "A Work\n\nA distinctive body sentinel.")
+	if err := services.PublishPoem(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	srv := newTestServer(t)
+	defer srv.Close()
+
+	status, body, _ := get(t, srv.URL+"/share/work/"+id+"/submissions", nil)
+	if status != http.StatusOK {
+		t.Fatalf("GET submissions = %d", status)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(body), &raw); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"submissions", "total", "unavailable"}
+	if len(raw) != len(want) {
+		t.Errorf("payload has %d keys, want %d: %s", len(raw), len(want), truncate([]byte(body)))
+	}
+	for _, key := range want {
+		if _, ok := raw[key]; !ok {
+			t.Errorf("payload is missing %q", key)
+		}
+	}
+	for _, key := range []string{"body", "title", "publicSubmissions", "links"} {
+		if _, ok := raw[key]; ok {
+			t.Errorf("payload carries unexpected field %q", key)
+		}
+	}
+	if strings.Contains(body, "A distinctive body sentinel.") {
+		t.Error("the submissions payload leaked the work body")
+	}
+}
+
 // TestShareSubmissionsRefusesANonExistentWork mirrors the work endpoint's 404: the overlay must not
 // answer a made-up work id with an empty payload that looks like a real one.
 func TestShareSubmissionsRefusesANonExistentWork(t *testing.T) {
