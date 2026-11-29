@@ -208,7 +208,11 @@ func TestDocumentedRoleSetupMatchesCI(t *testing.T) {
 	// The reverse direction: CI must run the file, not a copy of it. A reintroduced inline grant
 	// block would be invisible to the three checks above.
 	ci := string(ciBytes)
-	ciStep := ci[strings.Index(ci, "Create the roles and grants"):]
+	stepAt := strings.Index(ci, "Create the roles and grants")
+	if stepAt < 0 {
+		t.Fatal("the Least privilege job no longer has the Create the roles and grants step")
+	}
+	ciStep := ci[stepAt:]
 	if !strings.Contains(ciStep, "db/roles.sql") {
 		t.Error("the Least privilege job does not appear to run db/roles.sql.\n" +
 			"  If it has gone back to an inline copy of the grants, the operator's file is untested again.")
@@ -234,5 +238,23 @@ func TestDocumentedRoleSetupMatchesCI(t *testing.T) {
 	if !strings.Contains(string(roles), "MIGRATION_DATABASE_URL") ||
 		!strings.Contains(string(docs), "MIGRATION_DATABASE_URL") {
 		t.Error("db/roles.sql and RUNNING.md must both name MIGRATION_DATABASE_URL as the role that runs the script")
+	}
+}
+
+// TestNoDedicatedPublicationCredential pins the v0.5.18 decision: publication is protected by a
+// code boundary and a review rule, not by a third credential. These are declaration patterns, so a
+// comment explaining the rejected design can still name it.
+func TestNoDedicatedPublicationCredential(t *testing.T) {
+	for _, tc := range []struct{ path, pattern string }{
+		{"render.yaml", "key: PUBLICATION_DATABASE_URL"},
+		{".github/workflows/ci.yml", "-e PUBLICATION_DATABASE_URL"},
+		{"db/roles.sql", "CREATE ROLE verse_publication"},
+		{"internal/database/db.go", "var PublicationPool"},
+		{"cmd/server/main.go", "ConnectPublication()"},
+		{"scripts/dev.ts", "PUBLICATION_DATABASE_URL="},
+	} {
+		if strings.Contains(readRepoFile(t, tc.path), tc.pattern) {
+			t.Errorf("%s contains %q: this release accepted R24 rather than adding a publication credential", tc.path, tc.pattern)
+		}
 	}
 }

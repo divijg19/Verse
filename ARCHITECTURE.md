@@ -86,7 +86,7 @@ verse/
 |   ├── publish/       the static public-site builder
 |   ├── verse-export/  the standalone export command
 |   ├── verse-publish/ writes the published set and asks for a deploy
-|   └── verse-artifact/ fetches the published set the deployment builds from
+|   ├── verse-artifact/ fetches the published set the deployment builds from
 |   └── verse-cleanup/  report-only owner-credential inventory, with no delete path
 |
 ├── internal/
@@ -308,6 +308,12 @@ load-bearing, since a work can be published and then deleted — and it lives in
 which state the work is in. The published set then travels as a file: the authoring environment
 writes it out and stores it, and the deployment environment reads it and builds from it. That is
 what keeps the database credential out of the build environment.
+
+**The publication boundary is a rule, not a role.** Publication writes `published_at` from the
+serving credential in exactly two statements, both in `internal/services/publication.go`. There is
+no second pool or dedicated writer role. A repository-wide source guard fails on any other writer,
+and the review rule in `SECURITY.md` treats a new writer or credential as a publication-boundary
+change. R24 records the accepted residual risk.
 
 **`poem_versions` has no pruning.** Nothing updates or deletes a row, and there is no purge path.
 Restoring a revision is an ordinary edit, which records what it replaced, so the history is

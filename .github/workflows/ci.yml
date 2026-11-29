@@ -477,10 +477,12 @@ jobs:
           # given one row, SET ROLE verse_app; UPDATE poems SET published_at = now() succeeded, and
           # the publisher's filter then returned that row.
           #
-          # Nothing writes the column, so this is latent rather than live, and it is recorded as R24
-          # in the project's risk register with two costed fixes. Asserting the denial would turn
-          # this job permanently red, and a permanently red job is a job whose other assertions
-          # stop being read.
+          # The service does write the column -- to publish, in exactly two statements, both in
+          # internal/services/publication.go. tests/database_guard_test.go fails on any other
+          # writer, and SECURITY.md/RUNNING.md carry the review rule. That code boundary is the
+          # whole mitigation: R24 is accepted, not closed, because a bug in the service could
+          # still express the grant. Asserting the denial would be permanently red, and a red
+          # job stops being read. See the project's risk register, R24.
           allowed "SELECT count(published_at) FROM poems"                "read the publication instant"
           # The migration grants these only when verse_runtime already exists; in this job it does
           # not, so db/roles.sql is the operative grant. Assert every privilege the private-link
@@ -533,21 +535,10 @@ jobs:
           # Deliberately not granted. The boot log reports which migrations ran; the serving process
           # cannot query the table that records it.
           denied "SELECT count(*) FROM schema_migrations"               "read the migration log"
-          # NOT asserted: that the serving credential cannot publish.
-          #
-          # It can. The grant is table-level UPDATE, which the application needs in order to
-          # edit content and to soft-delete, and a table-level grant covers every column
-          # including one added later. The denial below was written here, failed against a
-          # real database, and turned out to be asserting something false rather than
-          # something unimplemented: given one row, the serving role published it and the
-          # publisher's filter returned it.
-          #
-          # Whether publication should be structurally impossible for the serving role is
-          # an open question, recorded in the split's risk register. It is a grant-model
-          # change -- column-level grants, or a separate writer role behind a narrower API --
-          # and not a CI assertion. This job records the grants that exist rather than the
-          # grants someone would prefer, and an assertion that fails today would turn the
-          # job permanently red, which is how a red job gets ignored.
+          # NOT asserted: that the serving credential cannot publish. It can; see the note above.
+          # The boundary is the source guard plus the review rule, not the grant. This job records
+          # the grants that exist rather than the ones someone would prefer; a denial here would
+          # fail today and leave the job permanently red.
 
       # The assertions above are static: they check the grants, not that the application works with
       # them. This boots the real service on the restricted credential and confirms it comes up

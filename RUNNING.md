@@ -469,7 +469,9 @@ This is checked on every pull request by the `Least privilege` CI job, which boo
 restricted role and asserts its grants and denials. It cannot `CREATE`, `ALTER` or `DROP`; it cannot
 `DELETE` or `TRUNCATE` a work; it cannot modify a retained revision; and **it cannot read
 `schema_migrations`** — the boot log reports which migrations ran, but the serving process cannot
-query the table that records it.
+query the table that records it. It also **can** publish: the `UPDATE` grant on `poems` is table-level.
+That is R24, accepted; the protection is the source guard described in `SECURITY.md`, not a narrower
+grant.
 
 Two of those are worth a moment:
 
@@ -1117,9 +1119,10 @@ A work reaches the public site when the author publishes it. The work's own scre
 control, and it says which state the work is in, because the difference between published and
 draft is the difference between a reader seeing a work and not.
 
-Publication is an explicit act. Nothing publishes anything by accident: the column has no default,
-the migration that added it left every existing row null, and the publisher's read is the only place
-the column is consulted.
+Publication is an explicit act. The column has no default and the migration that added it left every
+existing row null. The only writes come from the publication service; a write anywhere else fails
+the publication-boundary guard in `tests/database_guard_test.go` and must be justified in
+`SECURITY.md` and the risk register before it is merged.
 
 A work in the recycle bin cannot be published. The publisher's filter excludes it, so publishing one
 would set a state the site would never show and the author would never be able to undo; the action

@@ -10,6 +10,23 @@ The authoring service runs with a serving credential that holds no DDL rights wh
 the service logs the fallback and runs migrations with the serving credential rather than silently
 granting itself DDL. See RUNNING.md.
 
+### Publication boundary (R24, accepted)
+
+`DATABASE_URL` keeps `SELECT`, `INSERT` and `UPDATE` on `poems`. The `UPDATE` is table-level because
+content edits and soft deletes use it, so the serving role can technically express
+`UPDATE poems SET published_at = …`. There is no narrower role, column grant, trigger or second
+pool: at single-author volume that machinery costs more than the risk it removes.
+
+The boundary is code, not privileges. Exactly two statements write the column, both in
+`internal/services/publication.go`; `tests/database_guard_test.go` fails on any other writer, with
+the locally gated seed as the sole named exception. Any change that adds a writer, a credential or a
+grant able to publish is a **publication-boundary change**: it requires explicit review against R24
+and an update to this section, not merely a green build.
+
+**Accepted residual:** SQL injection in the service or a compromised serving process can still
+publish a draft. The guard prevents the ordinary accident — a new helper, a copied query, a future
+feature — not an attacker who controls the process.
+
 ## Public submission links
 
 A Public Link is the only write surface open to anyone who obtains its URL: it is a bearer
