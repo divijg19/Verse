@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -251,6 +252,52 @@ func TestPublicSubmitSentIsStyled(t *testing.T) {
 		if strings.Contains(body, needle) {
 			t.Errorf("the confirmation page carries the entry page's %q", needle)
 		}
+	}
+}
+
+// TestPublicCardStylesStayInStep pins the duplicated card chrome in templ/public_submit.templ.
+// The confirmation is a standalone document and cannot borrow the entry page's style block, so the
+// shared rules are copied by hand. This guard fails when one copy changes without the other.
+func TestPublicCardStylesStayInStep(t *testing.T) {
+	source := readRepoFile(t, filepath.Join("templ", "public_submit.templ"))
+	blocks := strings.Split(source, "<style>")
+	if len(blocks) != 3 {
+		t.Fatalf("found %d style opens, want 2", len(blocks)-1)
+	}
+
+	sharedCSS := func(block string) string {
+		t.Helper()
+		css := strings.SplitN(block, "</style>", 2)[0]
+		const begin = ":root { color-scheme: dark; }"
+		const label = ".verse-public-card .verse-public-label {"
+		start := strings.Index(css, begin)
+		mark := strings.Index(css, label)
+		if start < 0 || mark < 0 || mark < start {
+			t.Fatal("a copy of the shared card CSS is missing its start or label marker")
+		}
+		end := strings.Index(css[mark:], "\n\t\t\t\t}")
+		if end < 0 {
+			t.Fatal("a copy of the shared card CSS is missing the label rule's closing brace")
+		}
+		css = css[start : mark+end+len("\n\t\t\t\t}")]
+		// The entry page carries one comment that only makes sense beside its extra rules.
+		lines := strings.Split(css, "\n")
+		kept := lines[:0]
+		for _, line := range lines {
+			if !strings.HasPrefix(strings.TrimSpace(line), "/*") {
+				kept = append(kept, line)
+			}
+		}
+		return strings.Join(kept, "\n")
+	}
+
+	entry := sharedCSS(blocks[1])
+	sent := sharedCSS(blocks[2])
+	if entry != sent {
+		t.Errorf("the entry and confirmation copies of the shared card CSS have drifted:\nentry:\n%s\nsent:\n%s", entry, sent)
+	}
+	if !strings.Contains(blocks[2], ".verse-public-card > .verse-public-label:first-child { margin-top: 0; }") {
+		t.Error("the confirmation lost its own first-child reset")
 	}
 }
 

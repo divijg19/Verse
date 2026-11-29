@@ -444,6 +444,25 @@ self-announcing rather than a new requirement.
 **Order matters only in one direction.** Do not revoke the owner credential from `DATABASE_URL` before
 `MIGRATION_DATABASE_URL` is set, or the service has nothing to migrate with and will not start.
 
+#### Owner-credential inventory (report only)
+
+`cmd/verse-cleanup` is a measurement, not a purge:
+
+```bash
+MIGRATION_DATABASE_URL='postgres://…owner…' go run ./cmd/verse-cleanup
+```
+
+It requires the owner credential and refuses to run with only `DATABASE_URL`, because the serving
+role has no `DELETE` grant on any work or history table. It prints a count and the oldest/newest
+instant for each retained class — soft-deleted works, versions, link states, proposals, drafts,
+public submissions and counters. There is no `-apply` flag and no delete path in the command.
+
+That boundary is deliberate. Before any cleanup can exist, four decisions are needed: which classes
+may ever be destroyed; the grace window and its anchor instant; how dependent proposals, drafts and
+submissions are treated when a parent row goes; and what audit record survives a deletion. The
+command name, the owner credential and a report-only default are already settled; `-apply` is not.
+Run the inventory before choosing a grace period so the choice is based on measured rows.
+
 #### What the serving credential cannot do
 
 This is checked on every pull request by the `Least privilege` CI job, which boots the service on a

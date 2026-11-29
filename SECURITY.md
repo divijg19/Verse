@@ -91,6 +91,9 @@ These are documented rather than hidden, and are tracked as issues where they ha
   why taking an export is not optional.
 - **A single shared secret.** Anyone with both environment variables has everything. There is no
   second factor and no per-request authorisation.
+- **No pruning of retained history.** Works, versions, links, proposals, drafts and submissions have
+  no retention limit and no purge path. `cmd/verse-cleanup` is a report-only inventory under the owner
+  credential; it has no delete path. Deletion policy is an author decision, not yet made.
 - **Draft change detection is not a secret.** `guest_drafts.base_hash` is an unkeyed SHA-256 of a
   canonical body, kept beside that body in the same row. Keying it with `VERSE_AUTH_SECRET` would
   hide nothing already visible to a database reader, would not stop a database writer (who can set

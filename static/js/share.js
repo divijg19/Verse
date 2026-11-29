@@ -175,6 +175,7 @@
   }
   var suggestionsOpener = null;
   var suggestionsLocked = false;
+  var suggestionsLoading = false;
   function picker() {
     return document.querySelector("#share-work-picker");
   }
@@ -290,6 +291,18 @@
       minute: "2-digit",
     });
   }
+  function formatUTC(raw) {
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) {
+      return "unknown";
+    }
+    const month = "JanFebMarAprMayJunJulAugSepOctNovDec".slice(
+      date.getUTCMonth() * 3,
+      date.getUTCMonth() * 3 + 3,
+    );
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${month} ${date.getUTCDate()}, ${date.getUTCFullYear()} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
+  }
   function suggestionsDialog() {
     return document.querySelector("[data-suggestions-overlay]");
   }
@@ -321,7 +334,7 @@
       bubble.className = "verse-suggestion-bubble";
       const meta = document.createElement("p");
       meta.className = "verse-suggestion-meta";
-      meta.textContent = `${submission.guestName || "Anonymous"} · ${formatTime(submission.createdAt)}`;
+      meta.textContent = `${submission.guestName || "Anonymous"} · ${formatUTC(submission.createdAt)}`;
       const text = document.createElement("pre");
       text.className = "verse-suggestion-text";
       text.textContent = submission.content;
@@ -365,6 +378,9 @@
     });
   }
   async function openSuggestions(opener) {
+    if (suggestionsLoading) {
+      return;
+    }
     const dialog = suggestionsDialog();
     if (!dialog || dialog.open) {
       return;
@@ -374,7 +390,9 @@
       return;
     }
     suggestionsOpener = opener;
+    suggestionsLoading = true;
     const data = await fetchSubmissions(workID);
+    suggestionsLoading = false;
     const current = suggestionsDialog();
     if (
       (picker()?.value ?? "") !== workID ||

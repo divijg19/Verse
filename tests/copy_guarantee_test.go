@@ -71,7 +71,7 @@ func TestViewerBundleWiresCopy(t *testing.T) {
 	}
 }
 
-// TestShareBundleWiresTheSuggestionsOverlay pins the v0.5.16 author-side surface in both the
+// TestShareBundleWiresTheSuggestionsOverlay pins the author-side Share surface in both the
 // source and the compiled bundle: a stale bundle would ship rows with a dead opener, or present a
 // bounded list as the whole record when the count read fails.
 func TestShareBundleWiresTheSuggestionsOverlay(t *testing.T) {
@@ -84,6 +84,7 @@ func TestShareBundleWiresTheSuggestionsOverlay(t *testing.T) {
 		`lockBodyScroll`,
 		`unlockBodyScroll`,
 		`suggestionsLocked`,
+		`suggestionsLoading`,
 		`suggestionsOpen`,
 		`text.textContent = submission.content`,
 		`encodeURIComponent(id)}/submissions`,
@@ -96,6 +97,16 @@ func TestShareBundleWiresTheSuggestionsOverlay(t *testing.T) {
 		`opener?.isConnected`,
 		`dataset.suggestionsWired`,
 		`requestAnimationFrame`,
+		`function formatUTC(raw`,
+		`formatUTC(submission.createdAt)`,
+		`getUTCMonth()`,
+		`getUTCDate()`,
+		`getUTCFullYear()`,
+		`getUTCHours()`,
+		`getUTCMinutes()`,
+		`} UTC`,
+		`toLocaleString(undefined, {`,
+		`formatTime(link.createdAt)`,
 	} {
 		if !strings.Contains(source, needle) {
 			t.Errorf("share.ts does not contain %q", needle)
@@ -111,6 +122,17 @@ func TestShareBundleWiresTheSuggestionsOverlay(t *testing.T) {
 	}
 	if strings.Contains(source, `publicSubmissions`) || strings.Contains(bundle, `publicSubmissions`) {
 		t.Error("the old combined payload field is still wired into the Share bundle")
+	}
+	history := readRepoFile(t, filepath.Join("templ", "poem_history.templ"))
+	if !strings.Contains(history, `.UTC().Format("Jan 2, 2006 15:04 UTC")`) {
+		t.Error("History no longer uses the fixed UTC timestamp layout")
+	}
+	if strings.Contains(source, "${formatTime(submission.createdAt)}") ||
+		strings.Contains(bundle, "${formatTime(submission.createdAt)}") {
+		t.Error("suggestion metadata still uses the browser-local formatter")
+	}
+	if !strings.Contains(source, "for link dates only") {
+		t.Error("formatTime still claims to format suggestion metadata")
 	}
 }
 

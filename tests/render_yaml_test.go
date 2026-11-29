@@ -221,7 +221,14 @@ func TestDocumentedRoleSetupMatchesCI(t *testing.T) {
 	// R20: the future-table grants are load-bearing now that the serving credential is restricted.
 	// CI probes them against a real table; these assertions stop the script or the runbook from
 	// quietly dropping the mechanism the probe depends on.
-	if !strings.Contains(string(roles), "ALTER DEFAULT PRIVILEGES") {
+	installed := false
+	for _, line := range strings.Split(string(roles), "\n") {
+		if strings.HasPrefix(line, "ALTER DEFAULT PRIVILEGES") {
+			installed = true
+			break
+		}
+	}
+	if !installed {
 		t.Error("db/roles.sql no longer installs default privileges for future tables")
 	}
 	if !strings.Contains(string(roles), "MIGRATION_DATABASE_URL") ||

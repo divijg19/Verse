@@ -614,7 +614,7 @@ function watchSources(
 
 // rebuildAssetsOnChange rebuilds the served assets whenever a source file changes.
 //
-// The authoring site serves its stylesheet and its two bundles from disk, so a rebuild is what
+// The authoring site serves its stylesheet and its five bundles from disk, so a rebuild is what
 // makes an edit visible in the browser. Until v0.5.0 there was nothing to rebuild here: the
 // bundles were hand-written, and editing one was picked up on the next reload.
 //

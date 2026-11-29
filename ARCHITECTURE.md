@@ -87,6 +87,7 @@ verse/
 |   ├── verse-export/  the standalone export command
 |   ├── verse-publish/ writes the published set and asks for a deploy
 |   └── verse-artifact/ fetches the published set the deployment builds from
+|   └── verse-cleanup/  report-only owner-credential inventory, with no delete path
 |
 ├── internal/
 |   ├── server/        routes, security headers, sessions, CSRF, guest sessions
@@ -101,6 +102,7 @@ verse/
 |   ├── origin/        origin derivation for private and public-link URLs
 |   ├── htmx/          the one HTMX-request predicate
 |   ├── clock/         the injectable clock
+|   ├── cleanup/       the read-only row inventory behind cmd/verse-cleanup
 |   └── testsupport/   disposable-DSN gate and scratch schemas
 |
 ├── templ/             one .templ per surface, each with its generated Go counterpart
@@ -155,7 +157,9 @@ reviewed read-only in History and in a native-dialog overlay opened from the pub
 author's Share screen. The overlay reads the newest suggestions from a separate authenticated
 endpoint, so the large text is fetched only when it is opened rather than on every picker change;
 History keeps the complete record. A failed read returns an explicit unavailable flag rather than
-claiming the work has no suggestions.
+claiming the work has no suggestions. Both author surfaces render a suggestion's time identically:
+UTC as `Jan 2, 2006 15:04 UTC` in History's template and the Share overlay's `formatUTC`. Link dates
+beside a Share row deliberately stay in the browser's local time.
 The route group carries no-store/noindex, its token is redacted from
 logs, both entry and submit are rate-limited per address, and a double-submit CSRF cookie guards the
 form. The reader's static site is unchanged.

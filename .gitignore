@@ -67,6 +67,10 @@ tmp/
 # `verse-publish` is the public build command's build-output name, used the same way (`-o
 # verse-publish`). The release command is `cmd/publish`; `dist/` is already ignored above.
 /verse-publish
+
+# `verse-cleanup` is the report-only owner-credential inventory's build-output name. It has no
+# delete path, but a local `go build -o verse-cleanup` should still not leave an untracked binary.
+/verse-cleanup
 *.test
 coverage.out
 vendor/
