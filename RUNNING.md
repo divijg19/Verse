@@ -60,7 +60,13 @@ needs a restart to take effect there.
 `bun dev:setup` starts the PostgreSQL service from `compose.yaml`, writes a `.env` file, applies the
 migrations, and fills the library with generated work. It is the reset: run it again to start over.
 
-The `.env` file holds `DATABASE_URL`, `VERSE_AUTHORIZATION` and `VERSE_AUTH_SECRET`. The passphrase
+The seed writes `created_at`, `published_at` and `deleted_at` explicitly, so it needs the owner
+credential: after applying `db/roles.sql` it fails under `verse_app`, whose INSERT is limited to `id`
+and `content`. `bun dev` is unaffected because the compose database still connects as the owner;
+keep `DATABASE_URL` pointed at an owner role when running `cmd/seed` by hand.
+
+The `.env` file holds `DATABASE_URL`, `PUBLICATION_DATABASE_URL`, `VERSE_AUTHORIZATION` and
+`VERSE_AUTH_SECRET`. The passphrase
 and the signing secret are generated, so nothing is written down anywhere and nothing has to be
 chosen by hand. **`DATABASE_URL` is always pointed at the local database**, and the previous host is
 named when that changes: the file may hold a hosted one, and carrying it forward would mean local
@@ -129,8 +135,9 @@ bun install --frozen-lockfile
 bunx @tailwindcss/cli -i ./static/css/input.css -o ./static/css/output.css --minify
 
 # 3. Export configuration. See "Environment variables" below — the application
-#    refuses to start without the two VERSE_ variables.
+#    refuses to start without the two VERSE_ variables or the publication URL.
 export DATABASE_URL="postgres://verse:verse@localhost:5432/verse?sslmode=disable"
+export PUBLICATION_DATABASE_URL="postgres://verse:verse@localhost:5432/verse?sslmode=disable"
 export VERSE_AUTHORIZATION="choose-a-passphrase"
 export VERSE_AUTH_SECRET="at-least-32-characters-of-entropy"
 
@@ -149,11 +156,12 @@ Then open <http://localhost:8080> and enter your passphrase.
 
 ### Required
 
-| Variable              | Purpose                                                                                                                                 |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`        | PostgreSQL connection string for the serving credential. The application will not start without a reachable database                    |
-| `VERSE_AUTHORIZATION` | The authoring passphrase, compared against the submitted value in constant time. **Minimum 16 characters**                              |
-| `VERSE_AUTH_SECRET`   | Key used to sign session and CSRF tokens. **Minimum 32 characters.** Treat it as a secret: changing it invalidates every active session |
+| Variable                   | Purpose                                                                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`             | PostgreSQL connection string for the serving credential. The application will not start without a reachable database                                          |
+| `VERSE_AUTHORIZATION`      | The authoring passphrase, compared against the submitted value in constant time. **Minimum 16 characters**                                                    |
+| `VERSE_AUTH_SECRET`        | Key used to sign session and CSRF tokens. **Minimum 32 characters.** Treat it as a secret: changing it invalidates every active session                       |
+| `PUBLICATION_DATABASE_URL` | Connection string for the `verse_publication` role, the only credential allowed to write `published_at`. **Required** — the service will not start without it |
 
 **Both have a length floor, and the application refuses to start below either.** The passphrase floor
 did not exist before v0.4.2, which made it the weaker of the pair: the key needed 32 characters and
@@ -189,25 +197,27 @@ in the environment would preserve exactly the credential rotation is meant to re
 
 ### Optional
 
-| Variable                         | Default                                                                                                                                                                                                                                                                               | Purpose                                                                                                                                                                                                                                 |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MIGRATION_DATABASE_URL`         | Connection string for the startup migration, which is then discarded. Unset, the migration falls back to `DATABASE_URL` and the boot log says so. Set it to drop DDL rights from the serving credential — see [Dropping DDL rights](#dropping-ddl-rights-from-the-serving-credential) |
-| `PORT`                           | `8080`                                                                                                                                                                                                                                                                                | Listen port. Platforms such as Render inject this                                                                                                                                                                                       |
-| `DB_MAX_CONNS`                   | `5`                                                                                                                                                                                                                                                                                   | Maximum pooled connections                                                                                                                                                                                                              |
-| `DB_MIN_CONNS`                   | `1`                                                                                                                                                                                                                                                                                   | Minimum pooled connections                                                                                                                                                                                                              |
-| `DB_MAX_CONN_LIFETIME`           | `1h`                                                                                                                                                                                                                                                                                  | Maximum connection lifetime                                                                                                                                                                                                             |
-| `DB_MAX_CONN_IDLE`               | `5m`                                                                                                                                                                                                                                                                                  | Idle time before a connection is closed                                                                                                                                                                                                 |
-| `VERSE_STATIC_DIR`               | `static`                                                                                                                                                                                                                                                                              | Asset directory, resolved relative to the working directory                                                                                                                                                                             |
-| `PUBLIC_BASE_URL`                | _(unset)_                                                                                                                                                                                                                                                                             | The reader's origin. Needed only for the public address that Copy Link copies; private links derive their origin from the request. Without it, Copy Link reports that the address is not configured rather than copying a relative path |
-| `VERSE_AUTHOR_BASE_URL`          | _(unset)_                                                                                                                                                                                                                                                                             | Explicit authoring origin for private and public submission links. Used when a proxy hides the external host; must be a bare http(s) origin with no path or query                                                                       |
-| `TRUSTED_CLIENT_IP_HEADER`       | _(unset)_                                                                                                                                                                                                                                                                             | Request header to take the caller's address from, for the login rate limiter. See below                                                                                                                                                 |
-| `SERVER_READ_HEADER_TIMEOUT_SEC` | `10`                                                                                                                                                                                                                                                                                  |                                                                                                                                                                                                                                         |
-| `SERVER_READ_TIMEOUT_SEC`        | `30`                                                                                                                                                                                                                                                                                  |                                                                                                                                                                                                                                         |
-| `SERVER_WRITE_TIMEOUT_SEC`       | `60`                                                                                                                                                                                                                                                                                  |                                                                                                                                                                                                                                         |
-| `SERVER_IDLE_TIMEOUT_SEC`        | `120`                                                                                                                                                                                                                                                                                 |                                                                                                                                                                                                                                         |
-| `SERVER_SHUTDOWN_TIMEOUT_SEC`    | `15`                                                                                                                                                                                                                                                                                  | Grace period for in-flight requests on `SIGTERM`                                                                                                                                                                                        |
-| `SERVER_MAX_HEADER_BYTES`        | `1048576`                                                                                                                                                                                                                                                                             |                                                                                                                                                                                                                                         |
-| `SERVER_MAX_BODY_BYTES`          | `1048576`                                                                                                                                                                                                                                                                             | Largest accepted request body                                                                                                                                                                                                           |
+| Variable                 | Default                                                                                                                                                                                                                                                                               | Purpose                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `MIGRATION_DATABASE_URL` | Connection string for the startup migration, which is then discarded. Unset, the migration falls back to `DATABASE_URL` and the boot log says so. Set it to drop DDL rights from the serving credential — see [Dropping DDL rights](#dropping-ddl-rights-from-the-serving-credential) |
+| `PORT`                   | `8080`                                                                                                                                                                                                                                                                                | Listen port. Platforms such as Render inject this |
+| `DB_MAX_CONNS`           | `5`                                                                                                                                                                                                                                                                                   | Maximum pooled connections                        |
+| `DB_MIN_CONNS`           | `1`                                                                                                                                                                                                                                                                                   | Minimum pooled connections                        |
+
+`DB_MAX_CONNS` and `DB_MIN_CONNS` apply to the serving pool. The publication writer is fixed at one connection with no minimum, so it cannot inflate the connection budget.
+| `DB_MAX_CONN_LIFETIME` | `1h` | Maximum connection lifetime |
+| `DB_MAX_CONN_IDLE` | `5m` | Idle time before a connection is closed |
+| `VERSE_STATIC_DIR` | `static` | Asset directory, resolved relative to the working directory |
+| `PUBLIC_BASE_URL` | _(unset)_ | The reader's origin. Needed only for the public address that Copy Link copies; private links derive their origin from the request. Without it, Copy Link reports that the address is not configured rather than copying a relative path |
+| `VERSE_AUTHOR_BASE_URL` | _(unset)_ | Explicit authoring origin for private and public submission links. Used when a proxy hides the external host; must be a bare http(s) origin with no path or query |
+| `TRUSTED_CLIENT_IP_HEADER` | _(unset)_ | Request header to take the caller's address from, for the login rate limiter. See below |
+| `SERVER_READ_HEADER_TIMEOUT_SEC` | `10` | |
+| `SERVER_READ_TIMEOUT_SEC` | `30` | |
+| `SERVER_WRITE_TIMEOUT_SEC` | `60` | |
+| `SERVER_IDLE_TIMEOUT_SEC` | `120` | |
+| `SERVER_SHUTDOWN_TIMEOUT_SEC` | `15` | Grace period for in-flight requests on `SIGTERM` |
+| `SERVER_MAX_HEADER_BYTES` | `1048576` | |
+| `SERVER_MAX_BODY_BYTES` | `1048576` | Largest accepted request body |
 
 The pool defaults are tuned for a managed connection-limited database such as Neon. They are
 deliberately conservative and rarely need changing.
@@ -383,10 +393,11 @@ that answers a request needs either.
 This is available on a **free plan**. It does not need `preDeployCommand`, because it is not a deploy
 step — the migration still runs at boot, it just runs over a _different connection_:
 
-| Variable                 | Used for                                   | Rights needed                                                        |
-| ------------------------ | ------------------------------------------ | -------------------------------------------------------------------- |
-| `MIGRATION_DATABASE_URL` | the startup migration, then discarded      | `CREATE`, `ALTER`, ownership of the tables                           |
-| `DATABASE_URL`           | every request, for the life of the process | `SELECT`, `INSERT`, `UPDATE` — and `DELETE` on `login_attempts` only |
+| Variable                   | Used for                                        | Rights needed                                                                               |
+| -------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `MIGRATION_DATABASE_URL`   | the startup migration, then discarded           | `CREATE`, `ALTER`, ownership of the tables                                                  |
+| `DATABASE_URL`             | every request, for the life of the process      | `SELECT`, `INSERT`, `UPDATE (content, deleted_at)` — and `DELETE` on `login_attempts` only  |
+| `PUBLICATION_DATABASE_URL` | publication writes, for the life of the process | `SELECT` on `poems` and `UPDATE (published_at)` only; the service will not start without it |
 
 The migration pool is opened, used, and closed before the first request is served, so the privileged
 credential is not held once the service is up.
@@ -411,12 +422,14 @@ self-announcing rather than a new requirement.
    role that runs the migrations and owns the tables — **connected to the application database**:
 
    ```bash
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v app_password='choose-something-long' -f db/roles.sql
+   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+     -v app_password='choose-something-long' \
+     -v publication_password='choose-another-long' -f db/roles.sql
    ```
 
-   `-v app_password=...` is required, and the script refuses to run without it rather than creating a
-   role with an empty password. It is safe to re-run: it creates the roles if they are absent and
-   resets the password if they are not, so it doubles as the rotation procedure.
+   Both `-v` arguments are required, and the script refuses to run without either rather than
+   creating a role with an empty password. It is safe to re-run: it creates the roles if they are
+   absent and resets both passwords if they are not, so it doubles as the rotation procedure.
 
    **`ON_ERROR_STOP=1` is part of the command, not decoration.** The script signals a missing password
    by raising an exception, and that only produces a non-zero exit status when this flag is set —
@@ -436,10 +449,15 @@ self-announcing rather than a new requirement.
    it **before** deploying the first migration that creates a table, using the same owner credential
    as step 1 — `$MIGRATION_DATABASE_URL` once the split is in place, **not** the restricted
    `$DATABASE_URL`. Check with `\ddp`: the row's Owner must be the role that runs the migrations;
-   a row owned by the wrong role looks like success but grants nothing to the service. No role name
-   is filled in anywhere: the target is `current_user`, which is why step 1 matters.
+   a row owned by the wrong role looks like success but grants nothing to the service. The re-run
+   also resets both LOGIN passwords: pass `verse_app`'s current value in `-v app_password=...` and
+   `verse_publication`'s in `-v publication_password=...`, or update `DATABASE_URL` and
+   `PUBLICATION_DATABASE_URL` at the same time. No role name is filled in anywhere: the target is
+   `current_user`, which is why step 1 matters.
 3. On Render, set `MIGRATION_DATABASE_URL` to the current credential — the same value `DATABASE_URL`
-   has today — and change `DATABASE_URL` to the `verse_app` one.
+   has today — set `PUBLICATION_DATABASE_URL` to the `verse_publication` credential, and change
+   `DATABASE_URL` to the `verse_app` one. All three must be present before deploying the build that
+   relies on the column-level grant; the service fails closed without the writer.
 
 **Order matters only in one direction.** Do not revoke the owner credential from `DATABASE_URL` before
 `MIGRATION_DATABASE_URL` is set, or the service has nothing to migrate with and will not start.
@@ -467,7 +485,8 @@ Run the inventory before choosing a grace period so the choice is based on measu
 
 This is checked on every pull request by the `Least privilege` CI job, which boots the service on a
 restricted role and asserts its grants and denials. It cannot `CREATE`, `ALTER` or `DROP`; it cannot
-`DELETE` or `TRUNCATE` a work; it cannot modify a retained revision; and **it cannot read
+`DELETE` or `TRUNCATE` a work; it cannot modify a retained revision; it **cannot write
+`published_at`** (publication uses the separate `verse_publication` credential); and **it cannot read
 `schema_migrations`** — the boot log reports which migrations ran, but the serving process cannot
 query the table that records it.
 
@@ -1118,8 +1137,8 @@ control, and it says which state the work is in, because the difference between 
 draft is the difference between a reader seeing a work and not.
 
 Publication is an explicit act. Nothing publishes anything by accident: the column has no default,
-the migration that added it left every existing row null, and the publisher's read is the only place
-the column is consulted.
+the migration that added it left every existing row null. The serving credential can read the
+column but cannot write it; publication goes through the dedicated writer.
 
 A work in the recycle bin cannot be published. The publisher's filter excludes it, so publishing one
 would set a state the site would never show and the author would never be able to undo; the action

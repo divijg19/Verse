@@ -110,7 +110,7 @@ func TestConcurrentIdempotentMints(t *testing.T) {
 
 	privateID := insertPoem(t, "Concurrent Private\n\nIts body.")
 	publicID := insertPoem(t, "Concurrent Public\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), publicID); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), publicID); err != nil {
 		t.Fatal(err)
 	}
 	key := testLinkKey()
@@ -248,7 +248,7 @@ func TestRevokedPublicRequiresExplicitRotate(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "Revoked Public\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	srv := newTestServer(t)
@@ -298,7 +298,7 @@ func TestLegacyPublicLinkRequiresExplicitRotate(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "Legacy Public\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	legacyToken := strings.Repeat("a", 64)

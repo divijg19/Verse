@@ -20,6 +20,7 @@ import (
 	appserver "github.com/divijg19/Verse/internal/server"
 	"github.com/divijg19/Verse/internal/testsupport"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Test credentials.
@@ -100,12 +101,29 @@ func connectTestDB(t *testing.T) {
 		t.Fatalf("database migrate: %v", err)
 	}
 
+	// The test DSN connects as the owner, so the same pool can serve as the narrowly scoped writer
+	// from the service's point of view. The grant separation itself is asserted in CI.
+	database.PublicationPool = database.Pool
+
 	t.Cleanup(func() {
+		if database.PublicationPool != nil {
+			database.PublicationPool.Close()
+			database.PublicationPool = nil
+		}
 		if database.Pool != nil {
 			database.Pool.Close()
 			database.Pool = nil
 		}
 	})
+}
+
+// publicationWriter returns the writer pool the test setup installed.
+func publicationWriter(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	if database.PublicationPool == nil {
+		t.Fatal("publication writer is not initialized")
+	}
+	return database.PublicationPool
 }
 
 // truncatePoems empties the poems table.

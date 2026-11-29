@@ -6,14 +6,16 @@
 -- It is deliberately not a migration: migrations are applied automatically at every boot by the
 -- service, and this needs a credential the service should never hold. Shipping it inside
 -- migrations/ would mean every deploy attempted to create roles, and a service without CREATEROLE
--- would fail to boot. Re-running the script adds no privileges, but it does reset verse_app's
--- password (see below), so pass the current one unless a rotation is intended.
+-- would fail to boot. Re-running the script adds no privileges, but it does reset both LOGIN
+-- passwords (see below), so pass the current ones unless a rotation is intended.
 --
--- After running it, point the service at the two credentials:
+-- After running it, point the service at three credentials:
 --
 --   MIGRATION_DATABASE_URL   the owner (or any role with CREATE/ALTER and ownership of the tables)
 --   DATABASE_URL             verse_app, a LOGIN member of verse_runtime; the service uses this
 --                            credential for its whole life and never connects as verse_runtime
+--   PUBLICATION_DATABASE_URL verse_publication, a LOGIN role that can only write published_at;
+--                            the service opens it as a second pool and cannot start without it
 --
 -- The service accepts MIGRATION_DATABASE_URL being unset, and falls back to DATABASE_URL for the
 -- migration. That fallback exists so a deployment which has not run this script yet keeps booting;
@@ -55,13 +57,27 @@ END
 $$;
 GRANT USAGE ON SCHEMA public TO verse_runtime;
 
--- poems: SELECT, INSERT, UPDATE.
+-- poems: SELECT, INSERT and UPDATE of only the two columns the serving code writes.
 --
 -- No DELETE, and that is the interesting one. Every delete in this application is a soft delete
 -- written as an UPDATE of deleted_at -- which is why that column exists at all -- so a DELETE grant
 -- would grant a capability the code never uses. The one row this service really must never lose
 -- cannot be destroyed through the serving credential.
-GRANT SELECT, INSERT, UPDATE ON poems TO verse_runtime;
+--
+-- published_at is deliberately absent (R24). Publication writes it through a separate pool and a
+-- separate role below. Both UPDATE and INSERT must be column-level: a table-level INSERT would let
+-- the serving credential create an already-published work, which is the same power by another path.
+-- The application's only insert names id and content; its other writes touch content or deleted_at,
+-- so the column grants are sufficient and self-documenting.
+--
+-- REVOKE comes first for upgrades. On a database where an earlier release granted table-level
+-- privileges, adding column grants is additive and leaves the broad power in place. Revoking after
+-- the column grants would wipe them too, so the order here is load-bearing.
+REVOKE INSERT ON poems FROM verse_runtime;
+REVOKE UPDATE ON poems FROM verse_runtime;
+GRANT SELECT ON poems TO verse_runtime;
+GRANT INSERT (id, content) ON poems TO verse_runtime;
+GRANT UPDATE (content, deleted_at) ON poems TO verse_runtime;
 
 -- poem_versions: SELECT, INSERT.
 --
@@ -212,6 +228,46 @@ $$;
 
 GRANT verse_runtime TO verse_app;
 
+-- The publication writer is separate, not a member of verse_runtime: membership would hand it back
+-- INSERT and UPDATE of content/deleted_at, which is exactly what the column-level grant above took
+-- away from the serving credential. It gets only SELECT on poems (needed to evaluate the WHERE
+-- clauses of its own UPDATEs) and UPDATE of published_at.
+\if :{?publication_password}
+\else
+  \set publication_password ''
+\endif
+
+SELECT length(:'publication_password') = 0 AS publication_password_is_empty \gset
+  \if :publication_password_is_empty
+    \echo 'ERROR: publication_password is required and must not be empty.'
+    \echo '  psql "$DATABASE_URL" -v app_password=... -v publication_password=choose-another-long -f db/roles.sql'
+    DO $$ BEGIN RAISE EXCEPTION 'publication_password is required and must not be empty'; END $$;
+  \endif
+
+SET verse.publication_password = :'publication_password';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'verse_publication') THEN
+        EXECUTE format('CREATE ROLE verse_publication LOGIN PASSWORD %L',
+                       current_setting('verse.publication_password'));
+    ELSE
+        EXECUTE format('ALTER ROLE verse_publication LOGIN PASSWORD %L',
+                       current_setting('verse.publication_password'));
+    END IF;
+END
+$$;
+
+DO $$
+BEGIN
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO verse_publication', current_database());
+END
+$$;
+
+GRANT USAGE ON SCHEMA public TO verse_publication;
+GRANT SELECT ON poems TO verse_publication;
+GRANT UPDATE (published_at) ON poems TO verse_publication;
+
 -- Note that verse_app is a member of verse_runtime, so it holds exactly the grants above and nothing
 -- more. Verifying that is not a matter of trust:
 --
@@ -219,6 +275,14 @@ GRANT verse_runtime TO verse_app;
 --   CREATE TABLE should_fail (id int);   -- ERROR: permission denied for schema public
 --   SELECT count(*) FROM poems;           -- succeeds
 --   DELETE FROM poems;                    -- ERROR: permission denied for table poems
+--   UPDATE poems SET published_at = now(); -- ERROR: permission denied for table poems
+--   INSERT INTO poems (id, content, published_at) VALUES (...); -- ERROR: permission denied
+--
+-- The writer holds the complementary half and nothing else:
+--
+--   SET ROLE verse_publication;
+--   UPDATE poems SET published_at = now(); -- succeeds
+--   UPDATE poems SET content = 'x';        -- ERROR: permission denied for column content
 --
 -- The Least privilege CI job applies this file and then asserts the grants that matter, including
 -- the denials, so the model is checked on every pull request rather than trusted once. The job's own

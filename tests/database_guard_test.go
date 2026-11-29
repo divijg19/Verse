@@ -2,6 +2,8 @@ package tests
 
 import (
 	"errors"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +11,33 @@ import (
 	"github.com/divijg19/Verse/internal/export"
 	"github.com/divijg19/Verse/internal/services"
 )
+
+// TestPublicationWritesUseTheWriterPool pins R24: a publication write on the serving pool would
+// restore the grant this release removed. Reads may keep using the global pool.
+func TestPublicationWritesUseTheWriterPool(t *testing.T) {
+	source := readRepoFile(t, filepath.Join("internal", "services", "publication.go"))
+	if strings.Contains(source, "database.Pool.Exec") {
+		t.Error("publication.go writes through the serving pool")
+	}
+	for _, needle := range []string{
+		`func PublishPoem(ctx context.Context, writer *pgxpool.Pool`,
+		`func UnpublishPoem(ctx context.Context, writer *pgxpool.Pool`,
+		`writer.Exec(ctx`,
+		`UPDATE poems SET published_at`,
+	} {
+		if !strings.Contains(source, needle) {
+			t.Errorf("publication.go does not contain %q", needle)
+		}
+	}
+
+	// The service passes the writer at route registration. A publication.go guard alone would pass
+	// if this line were changed back to database.Pool, and the tests would not notice because they
+	// alias both pools to the same owner connection.
+	router := readRepoFile(t, filepath.Join("internal", "server", "router.go"))
+	if !strings.Contains(router, "handlers.PublishPoemHandler(database.PublicationPool)") {
+		t.Error("the publish route does not capture the dedicated publication writer pool")
+	}
+}
 
 // TestEveryQueryPathFailsCleanlyWithoutAPool is the test for database.Require.
 //

@@ -64,7 +64,7 @@ func TestShareWorkPayloadHasNoOverlayData(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "A Shared Work\n\nThe body that should be copied verbatim.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	srv := newTestServer(t)
@@ -120,7 +120,7 @@ func TestShareEndpointGivesAPublishedWorkItsAddress(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "A Public Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 
@@ -164,7 +164,7 @@ func TestShareEndpointRejectsAMalformedReaderOrigin(t *testing.T) {
 	t.Setenv("PUBLIC_BASE_URL", "localhost:4000")
 
 	id := insertPoem(t, "A Public Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 
@@ -197,7 +197,7 @@ func TestShareEndpointUsesTheReaderOrigin(t *testing.T) {
 	t.Setenv("PUBLIC_BASE_URL", "https://reader.example")
 
 	id := insertPoem(t, "A Public Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 
@@ -270,7 +270,7 @@ func TestSharePickerMarksPublishedWorks(t *testing.T) {
 
 	published := insertPoem(t, "A Public Work\n\nIts body.")
 	draft := insertPoem(t, "A Draft Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), published); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), published); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 

@@ -10,6 +10,14 @@ The authoring service runs with a serving credential that holds no DDL rights wh
 the service logs the fallback and runs migrations with the serving credential rather than silently
 granting itself DDL. See RUNNING.md.
 
+Publication writes go through a third credential, `PUBLICATION_DATABASE_URL`, granted only `SELECT`
+and `UPDATE (published_at)` on `poems`. The serving credential's INSERT and UPDATE grants are
+column-level (`id`, `content` and `content`, `deleted_at` respectively), so editing, creating and
+publishing a work are structurally different acts. The
+service opens the writer as a second pool and refuses to boot without it; a fallback to the serving
+credential would put the old power back. CI asserts both the serving denial and the writer's narrow
+grant.
+
 ## Public submission links
 
 A Public Link is the only write surface open to anyone who obtains its URL: it is a bearer

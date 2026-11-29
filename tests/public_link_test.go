@@ -37,7 +37,7 @@ func TestPublicLinkRecordsEverySubmission(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "A Public Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 	srv := newTestServer(t)
@@ -98,7 +98,7 @@ func TestPublicLinkRequiresPublishedWorkAndValidCSRF(t *testing.T) {
 	}
 
 	id := insertPoem(t, "A Public Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	token := mintPublicLink(t, srv.URL, id)
@@ -120,7 +120,7 @@ func TestPublicLinkRevocationStopsSubmissions(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "A Public Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 	srv := newTestServer(t)
@@ -162,7 +162,7 @@ func TestPublicEntryIsRateLimited(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "A Public Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	srv := newTestServer(t)
@@ -191,7 +191,9 @@ func TestPublicLinkStopsWorkingWhenTheWorkIsWithdrawn(t *testing.T) {
 		name     string
 		withdraw func(context.Context, string) error
 	}{
-		{"unpublish", services.UnpublishPoem},
+		{"unpublish", func(ctx context.Context, id string) error {
+			return services.UnpublishPoem(ctx, publicationWriter(t), id)
+		}},
 		{"soft delete", services.SoftDeletePoem},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -199,7 +201,7 @@ func TestPublicLinkStopsWorkingWhenTheWorkIsWithdrawn(t *testing.T) {
 			truncatePoems(t)
 
 			id := insertPoem(t, "A Withdrawn Work\n\nIts body.")
-			if err := services.PublishPoem(t.Context(), id); err != nil {
+			if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 				t.Fatal(err)
 			}
 			srv := newTestServer(t)
@@ -309,11 +311,11 @@ func TestPublicCarouselShowsOnlyTheLinkedWork(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "The Linked Work\n\nA unique body sentinel.\nA second line.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	other := insertPoem(t, "An Unrelated Work\n\nOTHER WORK SENTINEL.")
-	if err := services.PublishPoem(t.Context(), other); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), other); err != nil {
 		t.Fatal(err)
 	}
 
@@ -384,7 +386,7 @@ func TestPublicCarouselCopiesTheUntruncatedTitle(t *testing.T) {
 
 	long := strings.Repeat("T", 100)
 	id := insertPoem(t, long+"\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	srv := newTestServer(t)
@@ -413,7 +415,7 @@ func TestPublicCarouselEscapesTheWork(t *testing.T) {
 	title := `"><script>alert(1)</script>`
 	body := `"><img src=x onerror=alert(1)>`
 	id := insertPoem(t, title+"\n\n"+body)
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	srv := newTestServer(t)
@@ -449,14 +451,16 @@ func TestGetPublicLinkPoemRefusesWithdrawnWork(t *testing.T) {
 		name     string
 		withdraw func(context.Context, string) error
 	}{
-		{"unpublish", services.UnpublishPoem},
+		{"unpublish", func(ctx context.Context, id string) error {
+			return services.UnpublishPoem(ctx, publicationWriter(t), id)
+		}},
 		{"soft delete", services.SoftDeletePoem},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			connectTestDB(t)
 			truncatePoems(t)
 			id := insertPoem(t, "A Withdrawn Work\n\nIts body.")
-			if err := services.PublishPoem(t.Context(), id); err != nil {
+			if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 				t.Fatal(err)
 			}
 			srv := newTestServer(t)
@@ -480,7 +484,7 @@ func TestGetPublicLinkPoemRefusesWithdrawnWork(t *testing.T) {
 		connectTestDB(t)
 		truncatePoems(t)
 		id := insertPoem(t, "A Revoked Work\n\nIts body.")
-		if err := services.PublishPoem(t.Context(), id); err != nil {
+		if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 			t.Fatal(err)
 		}
 		srv := newTestServer(t)

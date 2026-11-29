@@ -7,6 +7,8 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/divijg19/Verse/internal/push"
 	"github.com/divijg19/Verse/internal/services"
 	"github.com/divijg19/Verse/templ"
@@ -21,56 +23,58 @@ import (
 // the state that was stored. That matters here in a way it does not elsewhere: the difference
 // between "published" and "not published" is the difference between a reader seeing a work and not
 // seeing it, and the author should not have to reload to find out which happened.
-func PublishPoemHandler(w http.ResponseWriter, r *http.Request) {
-	id, ok := requireFormWorkID(w, r)
-	if !ok {
-		return
-	}
+func PublishPoemHandler(writer *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := requireFormWorkID(w, r)
+		if !ok {
+			return
+		}
 
-	publish, ok := requirePublishFlag(w, r)
-	if !ok {
-		return
-	}
+		publish, ok := requirePublishFlag(w, r)
+		if !ok {
+			return
+		}
 
-	if publish {
-		if err := services.PublishPoem(r.Context(), id); err != nil {
+		if publish {
+			if err := services.PublishPoem(r.Context(), writer, id); err != nil {
+				writePublishError(w, r, id, err)
+				return
+			}
+		} else {
+			if err := services.UnpublishPoem(r.Context(), writer, id); err != nil {
+				writePublishError(w, r, id, err)
+				return
+			}
+		}
+
+		// The publication has happened. The public site is a separate artifact built from a separate
+		// store, and putting it there is a separate act -- so it is requested here and its failure is
+		// logged rather than answered.
+		//
+		// The failure is not the author's mistake and must not look like one. The work is published
+		// either way; what failed is the step that tells the world about it, and the scheduled deploy
+		// will do that within fifteen minutes whether this request succeeds or not. So the author is
+		// told the truth -- "Published" -- and the log says what did not happen.
+		requestPublicSite(r.Context())
+
+		state, err := services.PublicationState(r.Context(), id)
+		if err != nil {
 			writePublishError(w, r, id, err)
 			return
 		}
-	} else {
-		if err := services.UnpublishPoem(r.Context(), id); err != nil {
-			writePublishError(w, r, id, err)
+
+		poem, err := services.GetPoem(r.Context(), id)
+		if err != nil {
+			writePoemFetchError(w, r, id, err)
 			return
 		}
+
+		view := toPoemView(poem)
+		view.Published = state.Published
+		view.PublishedAt = state.PublishedAt
+
+		renderSurface(w, r, "library", templ.PoemViewContent(r.Context(), view))
 	}
-
-	// The publication has happened. The public site is a separate artifact built from a separate
-	// store, and putting it there is a separate act -- so it is requested here and its failure is
-	// logged rather than answered.
-	//
-	// The failure is not the author's mistake and must not look like one. The work is published
-	// either way; what failed is the step that tells the world about it, and the scheduled deploy
-	// will do that within fifteen minutes whether this request succeeds or not. So the author is
-	// told the truth -- "Published" -- and the log says what did not happen.
-	requestPublicSite(r.Context())
-
-	state, err := services.PublicationState(r.Context(), id)
-	if err != nil {
-		writePublishError(w, r, id, err)
-		return
-	}
-
-	poem, err := services.GetPoem(r.Context(), id)
-	if err != nil {
-		writePoemFetchError(w, r, id, err)
-		return
-	}
-
-	view := toPoemView(poem)
-	view.Published = state.Published
-	view.PublishedAt = state.PublishedAt
-
-	renderSurface(w, r, "library", templ.PoemViewContent(r.Context(), view))
 }
 
 // requestPublicSite asks for the public site to be rebuilt from the published set.

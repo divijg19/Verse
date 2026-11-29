@@ -41,6 +41,9 @@ permissions:
 
 env:
   DATABASE_URL: postgres://verse:verse@localhost:5432/verse?sslmode=disable
+  # Workflow env is not inherited by `docker run`, so the container job passes this explicitly to
+  # every server boot; the least-privilege job overrides it with the dedicated writer role.
+  PUBLICATION_DATABASE_URL: postgres://verse:verse@localhost:5432/verse?sslmode=disable
 
 jobs:
   verify:
@@ -402,7 +405,19 @@ jobs:
         # and a random value would make the connection string in the next step unreadable in a failure
         # message.
         run: |
-          psql "postgres://verse:verse@localhost:5432/verse" -v ON_ERROR_STOP=1 -v app_password=ci-throwaway-password -f db/roles.sql
+          psql "postgres://verse:verse@localhost:5432/verse" -v ON_ERROR_STOP=1 -v app_password=ci-throwaway-password -v publication_password=ci-publication-password -f db/roles.sql
+
+      - name: Re-apply grants over a simulated pre-R24 database
+        # The REVOKE lines in db/roles.sql are what make an upgrade narrow the old table-level grant.
+        # A fresh database cannot prove that: adding column grants to an already-narrow role would
+        # pass every assertion below. Restore the old broad grant, re-run the script, and let the
+        # serving denials in the next step decide whether the REVOKEs survived.
+        run: |
+          set -euo pipefail
+          OWNER="postgres://verse:verse@localhost:5432/verse"
+          psql "$OWNER" -v ON_ERROR_STOP=1 -c 'GRANT INSERT, UPDATE ON poems TO verse_runtime'
+          psql "$OWNER" -v ON_ERROR_STOP=1 -v app_password=ci-throwaway-password \
+            -v publication_password=ci-publication-password -f db/roles.sql
 
       - name: Assert the serving credential's privileges
         # Positive and negative properties, with the denials carrying most of the weight: what the
@@ -436,7 +451,10 @@ jobs:
               note text
             )'
 
+          DSN_PUB="postgres://verse_publication:ci-publication-password@localhost:5432/verse?sslmode=disable"
+
           as_app() { { PGOPTIONS='-c role=verse_app' psql "$DSN" -tAc "$1" 2>&1 || true; } | head -1; }
+          as_pub() { { psql "$DSN_PUB" -tAc "$1" 2>&1 || true; } | head -1; }
 
           allowed() {
             local out; out="$(as_app "$1")"
@@ -460,28 +478,44 @@ jobs:
             echo "  ok  may not $2"
           }
 
+          allowed_pub() {
+            local out; out="$(as_pub "$1")"
+            if printf '%s' "$out" | grep -q 'ERROR:'; then
+              echo "::error::the publication writer cannot $2, which it must be able to do: $out"
+              exit 1
+            fi
+            echo "  ok  writer may $2"
+          }
+
+          denied_pub() {
+            local out; out="$(as_pub "$1")"
+            if ! printf '%s' "$out" | grep -q 'ERROR:'; then
+              echo "::error::the publication writer CAN $2, which it must not be able to do: $1"
+              exit 1
+            fi
+            echo "  ok  writer may not $2"
+          }
+
           echo "the serving credential may do:"
           allowed "SELECT count(*) FROM poems"                            "read poems"
           allowed "INSERT INTO poems (id, content) VALUES (gen_random_uuid(), 'a work')" "insert a work"
+          # The INSERT grant is column-level for the same reason as UPDATE: a table-level grant
+          # would let the serving credential create a work already in the published set.
+          denied "INSERT INTO poems (id, content, published_at) VALUES (gen_random_uuid(), 'a work', now())" "publish by inserting a work"
           allowed "UPDATE poems SET content = 'edited' WHERE id = (SELECT id FROM poems LIMIT 1)" "edit a work"
           allowed "SELECT count(*) FROM poem_versions"                   "read retained revisions"
           # published_at arrived with 007. The SELECT grant is table-level, so it covers a column
           # added after the fact and no new grant was needed -- asserted rather than assumed, since
           # a column the serving role cannot read would break the authoring app.
           #
-          # The writable half is deliberately NOT asserted here, and the reason is worth stating
-          # because the natural thing to write is a `denied` line for it. The grant is table-level
-          # UPDATE, which the application needs in order to edit content and to soft-delete, and a
-          # table-level grant covers every column including one added later -- so the serving role
-          # CAN write published_at. That was checked against a real database rather than assumed:
-          # given one row, SET ROLE verse_app; UPDATE poems SET published_at = now() succeeded, and
-          # the publisher's filter then returned that row.
-          #
-          # Nothing writes the column, so this is latent rather than live, and it is recorded as R24
-          # in the project's risk register with two costed fixes. Asserting the denial would turn
-          # this job permanently red, and a permanently red job is a job whose other assertions
-          # stop being read.
+          # The writable half is asserted in R24: the serving role keeps UPDATE of content and
+          # deleted_at but has no grant on published_at. Publication writes that column through the
+          # dedicated writer pool, so the denial here and the writer's permission below are both
+          # load-bearing. WHERE false is enough: Postgres checks column privileges at plan time.
           allowed "SELECT count(published_at) FROM poems"                "read the publication instant"
+          allowed "UPDATE poems SET content = content WHERE false"       "update work content"
+          allowed "UPDATE poems SET deleted_at = NULL WHERE false"       "soft-delete a work"
+          denied "UPDATE poems SET published_at = NULL WHERE false"      "publish through the serving role"
           # The migration grants these only when verse_runtime already exists; in this job it does
           # not, so db/roles.sql is the operative grant. Assert every privilege the private-link
           # paths actually use -- read, insert and the two marks -- not just a representative one.
@@ -533,21 +567,15 @@ jobs:
           # Deliberately not granted. The boot log reports which migrations ran; the serving process
           # cannot query the table that records it.
           denied "SELECT count(*) FROM schema_migrations"               "read the migration log"
-          # NOT asserted: that the serving credential cannot publish.
-          #
-          # It can. The grant is table-level UPDATE, which the application needs in order to
-          # edit content and to soft-delete, and a table-level grant covers every column
-          # including one added later. The denial below was written here, failed against a
-          # real database, and turned out to be asserting something false rather than
-          # something unimplemented: given one row, the serving role published it and the
-          # publisher's filter returned it.
-          #
-          # Whether publication should be structurally impossible for the serving role is
-          # an open question, recorded in the split's risk register. It is a grant-model
-          # change -- column-level grants, or a separate writer role behind a narrower API --
-          # and not a CI assertion. This job records the grants that exist rather than the
-          # grants someone would prefer, and an assertion that fails today would turn the
-          # job permanently red, which is how a red job gets ignored.
+          # The publication writer holds the complementary grant and nothing else. It is not a
+          # member of verse_runtime, so it cannot edit content or soft-delete a work.
+          allowed_pub "SELECT count(*) FROM poems"                       "writer reads works"
+          allowed_pub "UPDATE poems SET published_at = NULL WHERE false" "writer publishes"
+          denied_pub "UPDATE poems SET content = 'x' WHERE false"         "writer edits content"
+          denied_pub "UPDATE poems SET deleted_at = NULL WHERE false"     "writer soft-deletes a work"
+          denied_pub "DELETE FROM poems"                                  "writer hard-deletes a work"
+          denied_pub "CREATE TABLE verse_writer_probe (id int)"           "writer creates tables"
+          denied_pub "INSERT INTO poems (id, content) VALUES (gen_random_uuid(), 'a work')" "writer inserts a work"
 
       # The assertions above are static: they check the grants, not that the application works with
       # them. This boots the real service on the restricted credential and confirms it comes up
@@ -562,6 +590,7 @@ jobs:
         env:
           DATABASE_URL: postgres://verse_app:ci-throwaway-password@localhost:5432/verse?sslmode=disable
           MIGRATION_DATABASE_URL: postgres://verse:verse@localhost:5432/verse?sslmode=disable
+          PUBLICATION_DATABASE_URL: postgres://verse_publication:ci-publication-password@localhost:5432/verse?sslmode=disable
           VERSE_AUTHORIZATION: a-ci-passphrase-long-enough
           VERSE_AUTH_SECRET: 0123456789abcdef0123456789abcdef
           PORT: "8080"
@@ -584,6 +613,57 @@ jobs:
             exit 1
           fi
           echo "the migration used its own credential, not the serving one"
+
+          # R24 end to end: the grant assertions are static SQL and the Go tests alias both pools,
+          # so only a request through the running restricted server can prove the router captured
+          # the writer. A wrong capture returns 500 with "permission denied for table poems".
+          jar=/tmp/verse-lp-cookies.txt
+          curl -fsS -c "$jar" -o /dev/null http://127.0.0.1:8080/login
+          login_csrf="$(awk '$6 == "verse_csrf" { print $7 }' "$jar")"
+          curl -fsS -o /dev/null -b "$jar" -c "$jar" \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode "csrf=$login_csrf" \
+            --data-urlencode "passphrase=a-ci-passphrase-long-enough" \
+            http://127.0.0.1:8080/login
+
+          poem_id="$(psql "postgres://verse:verse@localhost:5432/verse" -tAc 'SELECT gen_random_uuid()')"
+          psql "postgres://verse:verse@localhost:5432/verse" -v ON_ERROR_STOP=1 -c \
+            "INSERT INTO poems (id, content) VALUES ('$poem_id', 'ci publish smoke')"
+
+          csrf="$(awk '$6 == "verse_csrf" { print $7 }' "$jar")"
+          code="$(curl -sS -o /tmp/verse-lp-publish.html -w '%{http_code}' -b "$jar" -c "$jar" \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode "id=$poem_id" --data-urlencode "publish=1" \
+            --data-urlencode "csrf=$csrf" \
+            http://127.0.0.1:8080/poem/publish)"
+          if [ "$code" != "200" ]; then
+            echo "::error::POST /poem/publish on the restricted role returned $code, want 200"
+            cat /tmp/verse-lp-publish.html /tmp/verse-lp.log
+            exit 1
+          fi
+          published="$(psql "postgres://verse:verse@localhost:5432/verse" -tAc \
+            "SELECT published_at IS NOT NULL FROM poems WHERE id = '$poem_id'")"
+          if [ "$published" != "t" ]; then
+            echo "::error::the publish route did not set published_at through the writer pool"
+            cat /tmp/verse-lp.log
+            exit 1
+          fi
+          echo "the publish route wrote published_at through the dedicated writer"
+
+          # The publication writer is mandatory, with no fallback to the serving credential. A boot
+          # without it must fail naming the variable; a green boot here would mean R24 was inert.
+          if timeout 60 env -u PUBLICATION_DATABASE_URL PORT=8081 \
+            go run ./cmd/server > /tmp/verse-no-publication.log 2>&1; then
+            echo "::error::the service booted without PUBLICATION_DATABASE_URL"
+            cat /tmp/verse-no-publication.log
+            exit 1
+          fi
+          if ! grep -q 'PUBLICATION_DATABASE_URL' /tmp/verse-no-publication.log; then
+            echo "::error::the missing publication credential did not name PUBLICATION_DATABASE_URL"
+            cat /tmp/verse-no-publication.log
+            exit 1
+          fi
+          echo "the service refuses to boot without the publication writer"
 
   container:
     name: Container
@@ -760,6 +840,7 @@ jobs:
             docker rm -f verse-ci >/dev/null 2>&1 || true
             docker run -d --name verse-ci --network host \
               -e DATABASE_URL="$DATABASE_URL" \
+              -e PUBLICATION_DATABASE_URL="$PUBLICATION_DATABASE_URL" \
               -e PORT=8080 \
               -e VERSE_AUTHORIZATION=ci-passphrase-for-smoke-tests \
               -e VERSE_AUTH_SECRET=ci-auth-secret-0123456789abcdef-0123 \
@@ -917,6 +998,7 @@ jobs:
 
           docker run -d --name verse-ci --network host \
             -e DATABASE_URL="$DATABASE_URL" \
+            -e PUBLICATION_DATABASE_URL="$PUBLICATION_DATABASE_URL" \
             -e PORT=8080 \
             -e VERSE_AUTHORIZATION=ci-passphrase-for-smoke-tests \
             -e VERSE_AUTH_SECRET=ci-auth-secret-0123456789abcdef-0123 \
@@ -986,6 +1068,7 @@ jobs:
           echo "--- verifying fail-closed startup ---"
           if docker run --rm --network host \
             -e DATABASE_URL="$DATABASE_URL" \
+            -e PUBLICATION_DATABASE_URL="$PUBLICATION_DATABASE_URL" \
             -e PORT=8081 \
             verse:ci >/tmp/verse-noauth.log 2>&1; then
             echo "::error::the image started without VERSE_AUTHORIZATION and VERSE_AUTH_SECRET"

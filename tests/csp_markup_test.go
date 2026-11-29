@@ -91,7 +91,7 @@ func TestPublicSubmitMarkupObeysThePolicy(t *testing.T) {
 	connectTestDB(t)
 	truncatePoems(t)
 	id := insertPoem(t, "A Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	srv := newTestServer(t)

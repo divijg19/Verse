@@ -86,7 +86,7 @@ verse/
 |   ├── publish/       the static public-site builder
 |   ├── verse-export/  the standalone export command
 |   ├── verse-publish/ writes the published set and asks for a deploy
-|   └── verse-artifact/ fetches the published set the deployment builds from
+|   ├── verse-artifact/ fetches the published set the deployment builds from
 |   └── verse-cleanup/  report-only owner-credential inventory, with no delete path
 |
 ├── internal/
@@ -307,7 +307,11 @@ load-bearing, since a work can be published and then deleted — and it lives in
 **Publishing is an act, not a statement.** The work's own screen carries the control, and it says
 which state the work is in. The published set then travels as a file: the authoring environment
 writes it out and stores it, and the deployment environment reads it and builds from it. That is
-what keeps the database credential out of the build environment.
+what keeps the database credential out of the build environment. The write itself goes through a
+second pool opened from `PUBLICATION_DATABASE_URL` and granted only `UPDATE (published_at)`; the
+serving pool can edit `content` and `deleted_at` but cannot publish, and its INSERT is likewise
+column-limited so a work cannot be inserted already published. Both pools are opened at boot, and
+the service does not listen without the writer.
 
 **`poem_versions` has no pruning.** Nothing updates or deletes a row, and there is no purge path.
 Restoring a revision is an ordinary edit, which records what it replaced, so the history is

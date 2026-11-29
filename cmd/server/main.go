@@ -191,6 +191,16 @@ func run() error {
 	if err := database.Connect(); err != nil {
 		return errors.New("database connection failed: " + err.Error())
 	}
+	defer database.ClosePool()
+
+	// The publication writer is a separate, narrowly granted credential. Failing here is fatal:
+	// a server without it would either keep the serving credential's old publish grant (defeating
+	// R24) or be unable to publish at all. It closes before the serving pool because defers unwind
+	// in reverse order, and both are closed before the listener starts.
+	if err := database.ConnectPublication(); err != nil {
+		return errors.New("publication database connection failed: " + err.Error())
+	}
+	defer database.ClosePublicationPool()
 
 	// A cheap assertion that the schema the application needs is actually there. Migrations
 	// returning success without producing the table would mean the runner and the application
@@ -206,7 +216,6 @@ func run() error {
 	if err := database.RequireSchema(schemaCtx); err != nil {
 		return errors.New("database schema is not ready: " + err.Error())
 	}
-	defer database.ClosePool()
 
 	// Canceled on SIGINT or SIGTERM, giving in-flight requests a bounded window to finish.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

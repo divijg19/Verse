@@ -18,6 +18,12 @@ import (
 // Pool is the global database connection pool.
 var Pool *pgxpool.Pool
 
+// PublicationPool is the second pool allowed to write poems.published_at.
+//
+// It is opened from PUBLICATION_DATABASE_URL and is deliberately separate from Pool: the serving
+// credential has no grant on that column, so every publication write must go through this one.
+var PublicationPool *pgxpool.Pool
+
 // ErrNotInitialized is returned when a query is attempted before Connect has succeeded.
 var ErrNotInitialized = errors.New("database not initialized")
 
@@ -64,6 +70,21 @@ func Connect() error {
 	return nil
 }
 
+// ConnectPublication opens the narrowly scoped publication writer from PUBLICATION_DATABASE_URL.
+//
+// It is capped at one connection with no minimum: publication is an occasional explicit act, and a
+// second default-sized pool would double the connection footprint of a single-author deployment.
+// There is intentionally no fallback to DATABASE_URL — a fallback would leave the R24 fix inert.
+func ConnectPublication() error {
+	pool, err := openWith("PUBLICATION_DATABASE_URL", 1)
+	if err != nil {
+		return fmt.Errorf("failed to open the publication writer: %w", err)
+	}
+	PublicationPool = pool
+	LogDatabaseLocation("PUBLICATION_DATABASE_URL")
+	return nil
+}
+
 // LogDatabaseLocation names the database the service is talking to.
 //
 // The host is logged and nothing else. The connection string carries a password, and a password
@@ -106,15 +127,20 @@ func hostOf(dsn string) string {
 
 // Open creates a pool for the given environment variable, retrying while the database is asleep.
 //
-// The environment variable is named rather than the DSN passed in, so that the two credential
+// The environment variable is named rather than the DSN passed in, so that the three credential
 // sources this application has -- DATABASE_URL for serving, MIGRATION_DATABASE_URL for the startup
-// migration -- are read in one place and cannot drift apart. The variable's name appears in every
-// error, which is the difference between "failed to connect to database after 10 attempts" and
-// knowing which of the two credentials ran out of attempts.
+// migration, PUBLICATION_DATABASE_URL for the narrow publication writer -- are read in one place and
+// cannot drift apart. The variable's name appears in every error, which is the difference between
+// "failed to connect to database after 10 attempts" and knowing which credential ran out.
 //
 // Split out of Connect so a caller can hold a second pool with different rights without disturbing
 // the global. The migration runner needs exactly that: DDL for the length of a boot, then gone.
 func Open(envVar string) (*pgxpool.Pool, error) {
+	return openWith(envVar, 0)
+}
+
+// openWith applies a fixed maximum when maxConns is positive; zero keeps the env-driven defaults.
+func openWith(envVar string, maxConns int32) (*pgxpool.Pool, error) {
 	url := os.Getenv(envVar)
 	if url == "" {
 		return nil, fmt.Errorf("%s environment variable not set", envVar)
@@ -155,8 +181,11 @@ func Open(envVar string) (*pgxpool.Pool, error) {
 		// author; the alternative is a deploy-time failure whose cause is nowhere near its symptom.
 		cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
 
-		// Apply sensible defaults for Neon/free-tier
-		if v := os.Getenv("DB_MAX_CONNS"); v != "" {
+		// Apply sensible defaults for Neon/free-tier, unless this is the deliberately tiny writer.
+		if maxConns > 0 {
+			cfg.MaxConns = maxConns
+			cfg.MinConns = 0
+		} else if v := os.Getenv("DB_MAX_CONNS"); v != "" {
 			// Bounded explicitly: a narrowing conversion from a parsed int wraps silently on a
 			// hostile or careless value, and a negative pool size is a runtime panic.
 			// #nosec G109 -- the bound immediately above is the mitigation. gosec tracks the value
@@ -169,13 +198,15 @@ func Open(envVar string) (*pgxpool.Pool, error) {
 		} else {
 			cfg.MaxConns = 5
 		}
-		if v := os.Getenv("DB_MIN_CONNS"); v != "" {
-			// #nosec G109 -- see the note on DB_MAX_CONNS above; the guard is the mitigation.
-			if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= math.MaxInt32 {
-				cfg.MinConns = int32(n) // #nosec G109
+		if maxConns == 0 {
+			if v := os.Getenv("DB_MIN_CONNS"); v != "" {
+				// #nosec G109 -- see the note on DB_MAX_CONNS above; the guard is the mitigation.
+				if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= math.MaxInt32 {
+					cfg.MinConns = int32(n) // #nosec G109
+				}
+			} else {
+				cfg.MinConns = 1
 			}
-		} else {
-			cfg.MinConns = 1
 		}
 
 		if v := os.Getenv("DB_MAX_CONN_LIFETIME"); v != "" {
@@ -254,6 +285,14 @@ func ClosePool() {
 	if Pool != nil {
 		Pool.Close()
 		Pool = nil
+	}
+}
+
+// ClosePublicationPool releases the writer, tolerating a nil pool on a boot that failed early.
+func ClosePublicationPool() {
+	if PublicationPool != nil {
+		PublicationPool.Close()
+		PublicationPool = nil
 	}
 }
 

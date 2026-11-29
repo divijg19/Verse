@@ -208,7 +208,11 @@ func TestDocumentedRoleSetupMatchesCI(t *testing.T) {
 	// The reverse direction: CI must run the file, not a copy of it. A reintroduced inline grant
 	// block would be invisible to the three checks above.
 	ci := string(ciBytes)
-	ciStep := ci[strings.Index(ci, "Create the roles and grants"):]
+	stepAt := strings.Index(ci, "Create the roles and grants")
+	if stepAt < 0 {
+		t.Fatal("the Least privilege job no longer has the Create the roles and grants step")
+	}
+	ciStep := ci[stepAt:]
 	if !strings.Contains(ciStep, "db/roles.sql") {
 		t.Error("the Least privilege job does not appear to run db/roles.sql.\n" +
 			"  If it has gone back to an inline copy of the grants, the operator's file is untested again.")
@@ -234,5 +238,33 @@ func TestDocumentedRoleSetupMatchesCI(t *testing.T) {
 	if !strings.Contains(string(roles), "MIGRATION_DATABASE_URL") ||
 		!strings.Contains(string(docs), "MIGRATION_DATABASE_URL") {
 		t.Error("db/roles.sql and RUNNING.md must both name MIGRATION_DATABASE_URL as the role that runs the script")
+	}
+
+	// R24: the publication writer is a third credential. The password seam must agree across the
+	// script, CI and the runbook, and the two grants must stay complementary.
+	for _, source := range []struct {
+		name string
+		body string
+	}{
+		{"db/roles.sql", string(roles)},
+		{"ci.yml", ci},
+		{"RUNNING.md", string(docs)},
+	} {
+		if !strings.Contains(source.body, "publication_password") {
+			t.Errorf("%s does not name the publication_password seam", source.name)
+		}
+	}
+	if !strings.Contains(string(roles), "GRANT UPDATE (published_at) ON poems TO verse_publication") {
+		t.Error("db/roles.sql no longer grants the publication writer UPDATE(published_at)")
+	}
+	if strings.Contains(string(roles), "GRANT verse_runtime TO verse_publication") {
+		t.Error("the publication writer must not inherit the serving role's grants")
+	}
+	render, err := os.ReadFile(filepath.Join(repoRoot(t), "render.yaml"))
+	if err != nil {
+		t.Fatalf("read render.yaml: %v", err)
+	}
+	if !strings.Contains(string(render), "PUBLICATION_DATABASE_URL") {
+		t.Error("render.yaml does not declare PUBLICATION_DATABASE_URL; the service would fail to boot")
 	}
 }

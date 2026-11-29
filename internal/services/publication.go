@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/divijg19/Verse/internal/clock"
 	"github.com/divijg19/Verse/internal/database"
@@ -24,8 +25,8 @@ var ErrNotPublishable = errors.New("not publishable")
 //
 // Publication is an explicit act by the author, and it is the only way a work reaches the public
 // site. Nothing in this repository publishes anything by accident: the column has no default, the
-// migration that added it left every existing row null, and the publisher's read is the only place
-// the column is consulted.
+// migration that added it left every existing row null. The authoring surfaces read it through the
+// serving pool, which has no grant to write it; this function is the only path that does.
 //
 // The work has to be live. A soft-deleted work cannot be published, because the publisher's filter
 // excludes it -- published_at IS NOT NULL AND deleted_at IS NULL -- so publishing one would set a
@@ -36,16 +37,20 @@ var ErrNotPublishable = errors.New("not publishable")
 // The publication instant is the moment of publication, not the moment of writing. A work written
 // in March and published in November is a November work to a reader, and the archive is ordered by
 // when a reader met it.
-func PublishPoem(ctx context.Context, id string) error {
-	if err := database.Require(); err != nil {
-		return err
+//
+// The write goes through the dedicated publication pool passed by the caller, never the global
+// serving pool: the serving credential has no grant on published_at. Reads still use the global pool,
+// which retains SELECT on the column.
+func PublishPoem(ctx context.Context, writer *pgxpool.Pool, id string) error {
+	if writer == nil {
+		return database.ErrNotInitialized
 	}
 
 	now := clock.NowUTC()
 
 	// The guard is in the statement rather than in a read first, so a work deleted between the
 	// two cannot slip through.
-	tag, err := database.Pool.Exec(ctx,
+	tag, err := writer.Exec(ctx,
 		`UPDATE poems SET published_at = $1 WHERE id = $2 AND deleted_at IS NULL`,
 		now, id)
 	if err != nil {
@@ -68,9 +73,9 @@ func PublishPoem(ctx context.Context, id string) error {
 // A work that was never published reports ErrNotFound rather than succeeding quietly: the author
 // asked to take something off the site that was never on it, and a silent success would say the
 // opposite.
-func UnpublishPoem(ctx context.Context, id string) error {
-	if err := database.Require(); err != nil {
-		return err
+func UnpublishPoem(ctx context.Context, writer *pgxpool.Pool, id string) error {
+	if writer == nil {
+		return database.ErrNotInitialized
 	}
 
 	// The predicate is the constant rather than a second literal of it. The publisher's filter is
@@ -81,7 +86,7 @@ func UnpublishPoem(ctx context.Context, id string) error {
 	// It also gives the operation the meaning it should have: a work is cleared only while it is
 	// in the published set, so unpublishing a draft and unpublishing a withdrawn work both report
 	// that there was nothing to withdraw.
-	tag, err := database.Pool.Exec(ctx,
+	tag, err := writer.Exec(ctx,
 		`UPDATE poems SET published_at = NULL WHERE id = $1 AND `+models.PublishedFilter,
 		id)
 	if err != nil {

@@ -51,7 +51,7 @@ func TestRecoveredLinkURLsSurviveReload(t *testing.T) {
 	defer srv.Close()
 
 	privateURL, _ := mintLink(t, srv.URL, id)
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 	publicToken := mintPublicLink(t, srv.URL, id)
@@ -111,7 +111,7 @@ func TestPublicIdempotentReturnAndExplicitRotateKeepIdentity(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "A Submitted Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 	srv := newTestServer(t)
@@ -251,7 +251,7 @@ func TestSecretRotationIsFailClosedAcrossTheAuthoringFlow(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "A Rotating Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 

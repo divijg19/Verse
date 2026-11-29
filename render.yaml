@@ -103,9 +103,10 @@ services:
     # needing DDL -- the migration can run over a different connection, which is what MIGRATION_DATABASE_URL
     # below is for. Conflating the two kept the DDL rights in place for eleven releases.
     #
-    # On a free plan the split is available now. Set MIGRATION_DATABASE_URL to the owner credential
-    # and point DATABASE_URL at a role holding only SELECT, INSERT, UPDATE (and DELETE on
-    # login_attempts); db/roles.sql creates it. Unset, the service falls back to DATABASE_URL for the
+    # On a free plan the split is available now. Set MIGRATION_DATABASE_URL to the owner credential,
+    # point DATABASE_URL at a role holding SELECT, INSERT(id, content), UPDATE(content, deleted_at)
+    # (and DELETE on login_attempts), and set PUBLICATION_DATABASE_URL to the writer role holding
+    # UPDATE(published_at); db/roles.sql creates both. Unset, the service falls back to DATABASE_URL for the
     # migration and says so in the boot log, so the weaker arrangement is never silent.
     #
     # On a paid plan the startup migration also stops running, so the owner credential is not used
@@ -146,8 +147,8 @@ services:
         value: "24"
 
       - key: DATABASE_URL
-        # The serving credential. After the split below, a role holding only SELECT, INSERT, UPDATE
-        # and DELETE on login_attempts -- see db/roles.sql.
+        # The serving credential. After the split below, a role holding SELECT, INSERT(id, content),
+        # UPDATE(content, deleted_at) and DELETE on login_attempts -- see db/roles.sql.
         sync: false
 
       - key: MIGRATION_DATABASE_URL
@@ -158,6 +159,11 @@ services:
         #
         # Set it to the *current* value of DATABASE_URL first, then narrow DATABASE_URL. The other
         # order leaves the service with nothing to migrate with, and it will not start.
+        sync: false
+      - key: PUBLICATION_DATABASE_URL
+        # Required. The narrowly granted verse_publication role: SELECT and UPDATE(published_at)
+        # on poems only. The service opens it as a second pool and refuses to boot without it, so
+        # set this before deploying a build that relies on the R24 column-level grant.
         sync: false
 
       - key: VERSE_AUTHORIZATION

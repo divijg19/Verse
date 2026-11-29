@@ -71,9 +71,37 @@ describe("mergeEnvAt", () => {
     mergeEnvAt(path);
 
     const contents = readFileSync(path, "utf8");
-    expect(contents.split("DATABASE_URL=").length - 1).toBe(1);
+    expect(
+      contents.split("\n").filter((line) => /^\s*DATABASE_URL=/.test(line))
+        .length,
+    ).toBe(1);
     expect(contents).not.toContain("db.example.com");
     expect(contents).toContain(`DATABASE_URL=${localDatabaseURL}`);
+  });
+
+  test("writes the local publication URL alongside the serving URL", () => {
+    const path = envPath();
+    writeFileSync(
+      path,
+      [
+        'DATABASE_URL="postgresql://user:secret@db.example.com:5432/verse?sslmode=require"',
+        'PUBLICATION_DATABASE_URL="postgresql://user:secret@db.example.com:5432/verse?sslmode=require"',
+        "VERSE_AUTHORIZATION=kept-passphrase",
+        "VERSE_AUTH_SECRET=kept-secret",
+        "",
+      ].join("\n"),
+    );
+
+    mergeEnvAt(path);
+
+    const contents = readFileSync(path, "utf8");
+    expect(
+      contents
+        .split("\n")
+        .filter((line) => /^\s*PUBLICATION_DATABASE_URL=/.test(line)).length,
+    ).toBe(1);
+    expect(contents).not.toContain("db.example.com");
+    expect(contents).toContain(`PUBLICATION_DATABASE_URL=${localDatabaseURL}`);
   });
 
   test("collapses duplicate definitions of the variable", () => {
@@ -93,7 +121,10 @@ describe("mergeEnvAt", () => {
     mergeEnvAt(path);
 
     const contents = readFileSync(path, "utf8");
-    expect(contents.split("DATABASE_URL=").length - 1).toBe(1);
+    expect(
+      contents.split("\n").filter((line) => /^\s*DATABASE_URL=/.test(line))
+        .length,
+    ).toBe(1);
     expect(contents).not.toContain("db.example.com");
   });
 

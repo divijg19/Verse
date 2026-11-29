@@ -47,7 +47,7 @@ func TestPublishingMakesAWorkVisibleToThePublisher(t *testing.T) {
 		t.Fatalf("a draft is already visible to the publisher: %v", got)
 	}
 
-	if err := services.PublishPoem(context.Background(), id); err != nil {
+	if err := services.PublishPoem(context.Background(), publicationWriter(t), id); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 
@@ -66,11 +66,11 @@ func TestUnpublishingTakesAWorkBackOffTheSite(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "on the site for now")
-	if err := services.PublishPoem(context.Background(), id); err != nil {
+	if err := services.PublishPoem(context.Background(), publicationWriter(t), id); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 
-	if err := services.UnpublishPoem(context.Background(), id); err != nil {
+	if err := services.UnpublishPoem(context.Background(), publicationWriter(t), id); err != nil {
 		t.Fatalf("unpublish: %v", err)
 	}
 
@@ -92,7 +92,7 @@ func TestUnpublishingAWorkThatWasNeverPublishedReportsNotFound(t *testing.T) {
 
 	id := insertPoem(t, "never published")
 
-	if err := services.UnpublishPoem(context.Background(), id); !errors.Is(err, services.ErrNotFound) {
+	if err := services.UnpublishPoem(context.Background(), publicationWriter(t), id); !errors.Is(err, services.ErrNotFound) {
 		t.Fatalf("unpublishing a draft = %v, want ErrNotFound", err)
 	}
 }
@@ -111,7 +111,7 @@ func TestADeletedWorkCannotBePublished(t *testing.T) {
 		t.Fatalf("soft delete: %v", err)
 	}
 
-	err := services.PublishPoem(context.Background(), id)
+	err := services.PublishPoem(context.Background(), publicationWriter(t), id)
 	if !errors.Is(err, services.ErrNotPublishable) {
 		t.Fatalf("publishing a deleted work = %v, want ErrNotPublishable", err)
 	}
@@ -127,7 +127,7 @@ func TestPublishingAnUnknownWorkReportsNotFound(t *testing.T) {
 	connectTestDB(t)
 	truncatePoems(t)
 
-	if err := services.PublishPoem(context.Background(), "11111111-2222-3333-4444-555555555555"); !errors.Is(err, services.ErrNotFound) {
+	if err := services.PublishPoem(context.Background(), publicationWriter(t), "11111111-2222-3333-4444-555555555555"); !errors.Is(err, services.ErrNotFound) {
 		t.Fatalf("publishing an unknown work = %v, want ErrNotFound", err)
 	}
 }
@@ -153,7 +153,7 @@ func TestThePublicationStateIsReadable(t *testing.T) {
 		t.Errorf("a draft carries a publication instant: %v", state.PublishedAt)
 	}
 
-	if err := services.PublishPoem(context.Background(), id); err != nil {
+	if err := services.PublishPoem(context.Background(), publicationWriter(t), id); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 

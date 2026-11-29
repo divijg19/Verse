@@ -20,7 +20,7 @@ func TestPublicShareStates(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "A Public State Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	srv := newTestServer(t)
@@ -44,14 +44,14 @@ func TestPublicShareStates(t *testing.T) {
 	}
 
 	state("active")
-	if err := services.UnpublishPoem(t.Context(), id); err != nil {
+	if err := services.UnpublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	unpublished := state("unpublished")
 	if unpublished.URL != "" {
 		t.Errorf("unpublished row still has a URL: %+v", unpublished)
 	}
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	republished := state("active")
@@ -66,7 +66,7 @@ func TestPublicShareStates(t *testing.T) {
 		t.Errorf("revoked row still has a URL: %+v", revoked)
 	}
 	// Revocation wins over unpublication in the state label.
-	if err := services.UnpublishPoem(t.Context(), id); err != nil {
+	if err := services.UnpublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	state("revoked")
@@ -124,7 +124,7 @@ func TestLegacyPublicLinkIsUnrecoverable(t *testing.T) {
 	truncatePoems(t)
 
 	id := insertPoem(t, "A Legacy Public Work\n\nIts body.")
-	if err := services.PublishPoem(t.Context(), id); err != nil {
+	if err := services.PublishPoem(t.Context(), publicationWriter(t), id); err != nil {
 		t.Fatal(err)
 	}
 	token := strings.Repeat("a", 64)

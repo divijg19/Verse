@@ -420,7 +420,9 @@ func NewRouter() (*chi.Mux, error) {
 		priv.Post("/poem", handlers.SavePoemHandler)
 		priv.Post("/poem/update", handlers.UpdatePoemHandler)
 		priv.Post("/poem/delete", handlers.DeletePoemHandler)
-		priv.Post("/poem/publish", handlers.PublishPoemHandler)
+		// The writer is captured at registration time so NewRouter stays argument-free; main opens
+		// both pools before building the router. Using the global serving pool here would defeat R24.
+		priv.Post("/poem/publish", handlers.PublishPoemHandler(database.PublicationPool))
 		// History and restore. The route sits inside the authenticated group like every other
 		// mutation, and the retained versions are as sensitive as the work itself.
 		priv.Get("/poem/{id}/history", handlers.PoemHistoryHandler)

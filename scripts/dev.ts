@@ -181,6 +181,7 @@ export function mergeEnvAt(path: string): void {
   // the last definition, a rule nothing in the file says.
   let lines = existing.split("\n");
   let replaced = false;
+  let publicationReplaced = false;
 
   const publicBase = `PUBLIC_BASE_URL=http://localhost:${publicPort}`;
   let publicBaseSeen = false;
@@ -217,6 +218,23 @@ export function mergeEnvAt(path: string): void {
     additions.unshift(`DATABASE_URL=${localDatabaseURL}`);
   }
 
+  // The publication writer is a third credential in production, but the local database has a
+  // single role. Point it at the same local DSN so a developer boot still satisfies the required
+  // variable without pretending the local grant split exists.
+  lines = lines.map((line) => {
+    if (!/^\s*(?:export\s+)?PUBLICATION_DATABASE_URL\s*=/.test(line)) {
+      return line;
+    }
+    if (publicationReplaced) {
+      return "";
+    }
+    publicationReplaced = true;
+    return `PUBLICATION_DATABASE_URL=${localDatabaseURL}`;
+  });
+  if (!publicationReplaced) {
+    additions.push(`PUBLICATION_DATABASE_URL=${localDatabaseURL}`);
+  }
+
   const header =
     existing.trim() === ""
       ? "# Local development environment. Gitignored; never commit it.\n" +
@@ -235,6 +253,7 @@ export function mergeEnvAt(path: string): void {
   // the next run reads and nothing about what this run has. The values are assigned here so the
   // commands started from this one use the database the file now names.
   process.env.DATABASE_URL = localDatabaseURL;
+  process.env.PUBLICATION_DATABASE_URL = localDatabaseURL;
   for (const addition of additions) {
     const equals = addition.indexOf("=");
     process.env[addition.slice(0, equals)] = addition.slice(equals + 1);
