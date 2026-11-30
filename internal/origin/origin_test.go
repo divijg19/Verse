@@ -24,6 +24,7 @@ func TestFromRequest(t *testing.T) {
 		{name: "proto list downgrade attempt", host: "verse.onrender.com", proto: "http, https", want: "https://verse.onrender.com"},
 		{name: "empty leftmost proto", host: "verse.onrender.com", proto: ", https", want: "https://verse.onrender.com"},
 		{name: "uppercase proto", host: "verse.onrender.com", proto: "HTTPS", want: "https://verse.onrender.com"},
+		{name: "a-label punycode host", host: "xn--r8jz45g.xn--zckzah", want: "http://xn--r8jz45g.xn--zckzah"},
 		{name: "bracketed ipv6", host: "[::1]:8080", want: "http://[::1]:8080"},
 		{name: "unbracketed ipv6", host: "::1", wantErr: true},
 		{name: "idn host", host: "例え.テスト", wantErr: true},

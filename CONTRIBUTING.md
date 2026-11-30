@@ -97,6 +97,19 @@ run` does not enforce the formatters section, so the formatting gate is load-bea
     test suite attached, and the failure names the file. That last one is why adding an error response
     is now one line rather than a decision about whether to log.
 
+## Publication boundary
+
+Publication is a deliberate act by the author, not a side effect of editing a work. The boundary is
+enforced in code, not by a narrower database credential: `internal/services/publication.go` has the
+only two application writes to `poems.published_at`, with the locally gated seed as the sole named
+exception. `tests/database_guard_test.go` fails on any other writer, and a second guard refuses to
+reintroduce a dedicated publication credential.
+
+Any change that adds a writer, a credential, a role, a pool or a grant able to publish is a
+**publication-boundary change**. Read the boundary section of `SECURITY.md`, name R24 in the PR, and
+update `SECURITY.md`, `RUNNING.md` and `ARCHITECTURE.md` in the same commit. A green `bun run qa`
+is not approval: the guards prove the old boundary still holds, not that a new one was justified.
+
 ## Branches and releases
 
 One long-lived branch per minor line: `v0.5.x`. Never a branch named after a release.

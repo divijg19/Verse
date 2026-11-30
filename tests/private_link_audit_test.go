@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -314,6 +315,25 @@ func TestGuestDraftPersistsAndIsPerLink(t *testing.T) {
 	status, editor, _ = guestGet(t, first, srv.URL+"/guest/edit")
 	if status != http.StatusOK || !strings.Contains(editor, "A line only the first guest wrote.") {
 		t.Errorf("reload did not restore the draft: %s", truncate([]byte(editor)))
+	}
+
+	// A fresh browser gets a new signed nonce, but the conversation is keyed by the link. Re-entry
+	// must resume the same body rather than seeding a second draft from the work's text.
+	reentry := guestClient(t, srv)
+	if status, _, _ := guestGet(t, reentry, srv.URL+"/s/"+firstToken); status != http.StatusSeeOther {
+		t.Fatalf("fresh session entry = %d, want 303", status)
+	}
+	status, resumed, _ := guestGet(t, reentry, srv.URL+"/guest/edit")
+	if status != http.StatusOK || !strings.Contains(resumed, "A line only the first guest wrote.") {
+		t.Errorf("fresh session did not resume the link's draft: %s", truncate([]byte(resumed)))
+	}
+	var drafts int64
+	if err := database.Pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM guest_drafts WHERE poem_id = $1`, id).Scan(&drafts); err != nil {
+		t.Fatal(err)
+	}
+	if drafts != 1 {
+		t.Errorf("fresh session created %d drafts for the link, want 1", drafts)
 	}
 
 	// The second link to the same work is a separate conversation with its own body.

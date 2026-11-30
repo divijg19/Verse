@@ -56,12 +56,11 @@ func RequestScheme(r *http.Request) string {
 // a capability URL that points somewhere unexpected -- including a userinfo form that could hide
 // the real destination from someone copying the link.
 //
-// Internationalised and percent-encoded hostnames are deliberately rejected: the authoring service
-// has an ASCII hostname in every supported deployment, and passing such a value through would
-// produce a URL that browsers may resolve differently from the host the request actually used.
 // ValidatedOverride parses an explicitly configured authoring origin and returns its canonical
 // scheme://host form. A path, query, fragment or userinfo would be swallowed or mis-served when a
-// link path is appended, so all of them are refused rather than silently mangled.
+// link path is appended, so all of them are refused rather than silently mangled. It does not apply
+// validHost, so an operator-supplied U-label passes through verbatim; FromRequest rejects one.
+// A-label punycode is ASCII and passes both paths.
 func ValidatedOverride(value string) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(value))
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" ||
