@@ -2,7 +2,10 @@ package tests
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -12,9 +15,29 @@ import (
 	"github.com/divijg19/Verse/internal/services"
 )
 
-// publishedAtWrite matches a statement that assigns the publication instant. The INSERT spelling
+// publishedAtWrite matches a single-line assignment of the publication instant. The INSERT spelling
 // matters: creating an already-published work is publication by another path.
-var publishedAtWrite = regexp.MustCompile(`(?i)(SET\s+published_at\s*=|INSERT\s+INTO\s+poems\s*\([^)]*\bpublished_at\b)`)
+var publishedAtWrite = regexp.MustCompile(`(?i)(\bSET\s+"?published_at"?\s*=|INSERT\s+INTO\s+(?:public\.)?poems\s*\([^)]*\bpublished_at\b)`)
+
+// publishedAtWriteAnywhere spans statements whose column list or SET clause is split over lines, and
+// catches a trigger-side assignment. The line-based guard above is the fast, located check; this one
+// exists because a multi-line query would otherwise be invisible to it.
+var publishedAtWriteAnywhere = regexp.MustCompile(`(?is)(\bUPDATE\s+(?:public\.)?poems\s+SET\b[^;]*?\b"?published_at"?\s*=|\bINSERT\s+INTO\s+(?:public\.)?poems\s*\([^)]*\bpublished_at\b[^)]*\)|\bNEW\."?published_at"?\s*:=)`)
+
+func TestPublishedAtWriteAnywhereSpellings(t *testing.T) {
+	for _, statement := range []string{
+		"UPDATE poems SET\npublished_at = now()",
+		`UPDATE public.poems SET
+"published_at" = now()`,
+		"INSERT INTO poems (\npublished_at, content) VALUES (now(), 'x')",
+		`INSERT INTO public.poems ("published_at", content) VALUES (now(), 'x')`,
+		"NEW.published_at := now()",
+	} {
+		if !publishedAtWriteAnywhere.MatchString(statement) {
+			t.Errorf("publication write escaped the guard: %s", statement)
+		}
+	}
+}
 
 // publicationWriters names the only files allowed to write the column. The seed is a local operator
 // tool behind RequireLocalDSN, not a path the serving process can reach.
@@ -31,8 +54,8 @@ func TestOnlyPublicationGoWritesPublishedAt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("walk the source tree: %v", err)
 	}
-	if lines == 0 {
-		t.Fatal("the walk examined no lines; a negative result would prove nothing")
+	if lines == 0 || files < 20 {
+		t.Fatalf("the walk examined %d lines in %d files; so little that a negative result would prove nothing", lines, files)
 	}
 	counts := make(map[string]int)
 	for _, match := range matches {
@@ -53,6 +76,64 @@ func TestOnlyPublicationGoWritesPublishedAt(t *testing.T) {
 		}
 	}
 	t.Logf("walked %d lines across %d files; found publication writes in %v", lines, files, counts)
+}
+
+// TestNoMultiLinePublicationWrites closes the line-based guard's blind spot: an INSERT column list
+// or UPDATE clause split over lines, or a trigger assigning NEW.published_at, is still a write.
+func TestNoMultiLinePublicationWrites(t *testing.T) {
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot determine the calling file's path")
+	}
+	root := filepath.Join(filepath.Dir(thisFile), "..")
+	self, _ := filepath.Abs(thisFile)
+	scanned := 0
+	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			switch info.Name() {
+			case ".git", "node_modules", ".opencode", "vendor", "static", "dist":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if abs, err := filepath.Abs(path); err == nil && abs == self {
+			return nil
+		}
+		ext := filepath.Ext(path)
+		if (ext != ".go" && ext != ".sql") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		scanned++
+		var code []string
+		for _, line := range strings.Split(string(body), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "--") {
+				continue
+			}
+			code = append(code, line)
+		}
+		if !publishedAtWriteAnywhere.MatchString(strings.Join(code, "\n")) {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		if _, allowed := publicationWriters[rel]; !allowed {
+			t.Errorf("%s contains a multi-line publication write outside the allowed files", rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk the source tree: %v", err)
+	}
+	if scanned < 20 {
+		t.Fatalf("scanned only %d files; a negative result would prove nothing", scanned)
+	}
 }
 
 // TestEveryQueryPathFailsCleanlyWithoutAPool is the test for database.Require.

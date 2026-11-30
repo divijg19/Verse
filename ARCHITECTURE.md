@@ -146,7 +146,10 @@ them.
 The authoring origin is derived per request by `internal/origin` and can be overridden with the
 configured `VERSE_AUTHOR_BASE_URL` when a proxy hides the external host. The reader origin is
 `PUBLIC_BASE_URL`, used only for the public work address and the sitemap/feed. Both the authoring
-service and publish workflow use the same `PUBLIC_BASE_URL` name.
+service and publish workflow use the same `PUBLIC_BASE_URL` name. Request-derived hosts must be
+ASCII; punycode A-labels such as `xn--r8jz45g.xn--zckzah` are accepted, while U-labels are refused.
+An operator-supplied `VERSE_AUTHOR_BASE_URL` should likewise be an A-label: that path currently
+validates the scheme and shape but does not run the host through the same ASCII check.
 
 ## Anonymous write routes
 
@@ -311,9 +314,10 @@ what keeps the database credential out of the build environment.
 
 **The publication boundary is a rule, not a role.** Publication writes `published_at` from the
 serving credential in exactly two statements, both in `internal/services/publication.go`. There is
-no second pool or dedicated writer role. A repository-wide source guard fails on any other writer,
-and the review rule in `SECURITY.md` treats a new writer or credential as a publication-boundary
-change. R24 records the accepted residual risk.
+no second pool or dedicated writer role. A repository-wide source guard fails on any writer outside
+this service, with the locally gated seed as the sole named exception, and the review rule in
+`SECURITY.md` treats a new writer or credential as a publication-boundary change. R24 records the
+accepted residual risk.
 
 **`poem_versions` has no pruning.** Nothing updates or deletes a row, and there is no purge path.
 Restoring a revision is an ordinary edit, which records what it replaced, so the history is

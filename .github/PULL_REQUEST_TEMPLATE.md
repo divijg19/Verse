@@ -27,6 +27,8 @@ Closes #
 - Is this safe if it fails halfway?
 - What happens on concurrent requests?
 - Does this leak anything into a response, a log, or an error message?
+- [ ] If this adds a writer, credential, role, pool or grant able to publish: does the PR name R24,
+      justify the new publication boundary, and update `SECURITY.md`, `RUNNING.md` and `ARCHITECTURE.md`?
 
 ## Risk
 

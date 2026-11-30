@@ -444,6 +444,19 @@ self-announcing rather than a new requirement.
 **Order matters only in one direction.** Do not revoke the owner credential from `DATABASE_URL` before
 `MIGRATION_DATABASE_URL` is set, or the service has nothing to migrate with and will not start.
 
+#### Operator actions still outstanding
+
+The code and CI prove the mechanism; neither can perform these actions or prove they were done.
+Record the evidence beside the deployment that performs it.
+
+| Action                                                                                                                            | Evidence to record                                                                                   | State             |
+| --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------- |
+| Rotate the exposed owner credential, then point `DATABASE_URL` at `verse_app` with `MIGRATION_DATABASE_URL` holding the owner DSN | Date of rotation; confirmation that the new value appears in no tracked file, log or workflow output | **Not performed** |
+| Re-run `db/roles.sql` as the migration-role owner and verify with `\ddp` that the default ACL's Owner is that role                | `\ddp` output; date; note that the re-run resets both LOGIN passwords                                | **Not performed** |
+
+Do not mark a row done from a local or CI check: both use throwaway databases. R2 and R20 in the
+working risk register describe the same actions; this table is the tracked copy.
+
 #### Owner-credential inventory (report only)
 
 `cmd/verse-cleanup` is a measurement, not a purge:
@@ -905,7 +918,9 @@ the Share screen; unlike a public link, it grants a limited session rather than 
 - **One link, one person, one conversation.** A link is a bearer capability, so it must be given to
   one person. The draft is keyed by the link: two holders of the same URL would share one body and
   could read or overwrite each other's unsent text. For another reviewer, click **New** on the row;
-  the primary "Private Link" button returns the existing active link.
+  the primary "Private Link" button returns the existing active link. Re-entering the same URL in a
+  fresh browser resumes that link's draft: the session cookie is new, but the conversation is keyed
+  by `(link_id, branch)`.
 - **A continuous draft per branch.** `guest_drafts` holds one body per `(link_id, branch)`, autosaved
   and restored on every visit for the eight-hour window. A vertical rail down the left of the editor
   lists the guest's versions, each with its own continuous body; on narrow screens it becomes a
@@ -1120,9 +1135,9 @@ control, and it says which state the work is in, because the difference between 
 draft is the difference between a reader seeing a work and not.
 
 Publication is an explicit act. The column has no default and the migration that added it left every
-existing row null. The only writes come from the publication service; a write anywhere else fails
-the publication-boundary guard in `tests/database_guard_test.go` and must be justified in
-`SECURITY.md` and the risk register before it is merged.
+existing row null. The only application writes come from the publication service; the locally gated
+seed is the sole named exception. A write anywhere else fails the publication-boundary guard in
+`tests/database_guard_test.go` and must be justified in `SECURITY.md` before it is merged.
 
 A work in the recycle bin cannot be published. The publisher's filter excludes it, so publishing one
 would set a state the site would never show and the author would never be able to undo; the action

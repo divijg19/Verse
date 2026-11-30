@@ -24,8 +24,8 @@ var ErrNotPublishable = errors.New("not publishable")
 //
 // Publication is an explicit act by the author, and it is the only way a work reaches the public
 // site. Nothing in this repository publishes anything by accident: the column has no default, the
-// migration that added it left every existing row null, and this service is the only writer of it.
-// The publication-boundary guard in tests/database_guard_test.go holds that claim across the repo.
+// migration that added it left every existing row null, and this is its only application writer.
+// The locally gated seed is the sole named exception; tests/database_guard_test.go holds the line.
 //
 // The work has to be live. A soft-deleted work cannot be published, because the publisher's filter
 // excludes it -- published_at IS NOT NULL AND deleted_at IS NULL -- so publishing one would set a

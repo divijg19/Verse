@@ -40,7 +40,8 @@ depth, not the access control. A private link is a different capability for one 
 draft is keyed by the link, so two holders of the same URL would share one body. Use the explicit
 **New** action to create a separate link for each reviewer; the primary "Private Link" button
 returns the existing active link. Drafts persist after expiry or revocation but become unreachable through the
-guest routes.
+guest routes. Re-entering the same link in a fresh browser resumes the same draft: the session nonce
+is new, but the conversation is keyed by the link and branch, not by the cookie.
 
 The author's Share screen keeps ended rows for the record, sorted last, with no Copy URL. A link
 that is merely unrecoverable (an old row without a seed, or a rotated key) is not ended: whoever
