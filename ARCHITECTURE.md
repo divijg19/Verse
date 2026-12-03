@@ -156,10 +156,9 @@ validates the scheme and shape but does not run the host through the same ASCII 
 `GET /p/{token}` and `POST /p/{token}/submit` are the only write surface open to anyone who obtains
 the URL. Private-link routes also write without an author session, but require their own capability. A public
 link is a token for one published work; every submission is appended to `public_submissions` and
-reviewed read-only in History and in a native-dialog overlay opened from the public-link row on the
-author's Share screen. The overlay reads the newest suggestions from a separate authenticated
-endpoint, so the large text is fetched only when it is opened rather than on every picker change;
-History keeps the complete record. A failed read returns an explicit unavailable flag rather than
+reviewed read-only in History and in the author's **Manage Public Link** dialog on Share. The dialog
+pages through suggestions newest-first from a separate authenticated endpoint, so the large text
+is fetched only inside the dialog. A failed read returns an explicit unavailable flag rather than
 claiming the work has no suggestions. Both author surfaces render a suggestion's time identically:
 UTC as `Jan 2, 2006 15:04 UTC` in History's template and the Share overlay's `formatUTC`. Link dates
 beside a Share row deliberately stay in the browser's local time.

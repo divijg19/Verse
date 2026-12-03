@@ -84,12 +84,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "${CLOUDFLARE_KV_NAMESPACE_ID}" ]; then
-            echo "::warning::CLOUDFLARE_KV_NAMESPACE_ID is not set, so there is nothing to deploy"
-            echo "fetched=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
           # The command prints the published set's digest on stdout and everything else on the log,
           # so the digest is read without parsing a message.
           #
@@ -97,42 +91,39 @@ jobs:
           # from everywhere for up to a minute. So a dispatched publish waits for the artifact it
           # was dispatched for, rather than building the one that happened to be there. The wait is
           # inside the command, where the store's address already is.
-          if digest="$(go run ./cmd/verse-artifact --out verse-public.json --expect "${EXPECTED_DIGEST}")"; then
+          digest="$(go run ./cmd/verse-artifact --out verse-public.json --expect "${EXPECTED_DIGEST}")"
+          if [ -n "$digest" ]; then
             echo "the published set's digest is $digest"
             echo "fetched=true" >> "$GITHUB_OUTPUT"
-            echo "digest=$digest" >> "$GITHUB_OUTPUT"
           else
-            # A missing published set is not a failure. It means the author has not published
-            # anything yet, or the store is empty, and there is nothing to deploy.
+            # Only an absent artifact on a run without an expected digest returns empty stdout.
             echo "::notice::no published set is available yet; there is nothing to deploy"
             echo "fetched=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Report whether anything a reader can see has changed
+      - name: Build the public site
+        # The build reads the artifact and has no database credential.
+        if: steps.fetch.outputs.fetched == 'true'
+        run: |
+          go run ./cmd/publish -from verse-public.json -out dist -base-url "${PUBLIC_BASE_URL}"
+
+      - name: Compare the validated build with the live site
         id: report
         if: steps.fetch.outputs.fetched == 'true'
         run: |
           set -euo pipefail
 
-          # The live site carries the digest it was built from, so the two can be compared
-          # without this workflow keeping a list of its own.
-          live_digest="$(curl --fail --silent --location "${PUBLIC_BASE_URL}/" 2>/dev/null \
-            | grep -o 'name="verse-digest" content="[^"]*"' \
-            | sed -e 's/.*content="//' -e 's/"$//' || true)"
+          # This is the output fingerprint, not the digest of the poems in the artifact.
+          local_build="$(cat dist/verse-build.txt)"
+          live_build="$(curl --fail --silent --location --max-time 15 \
+            "${PUBLIC_BASE_URL%/}/verse-build.txt?run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}")" || live_build=""
 
-          if [ -n "$live_digest" ] && [ "$live_digest" = "${{ steps.fetch.outputs.digest }}" ]; then
-            echo "::notice::the live site was built from this published set; there is nothing to deploy"
+          if [[ "$live_build" =~ ^[0-9a-f]{64}$ && "$live_build" == "$local_build" ]]; then
+            echo "::notice::the live site matches the validated build; there is nothing to deploy"
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           else
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Build the public site
-        # The build reads the artifact. It has no database credential, so it cannot reach the
-        # database even by accident, and it produces the same bytes the authoring environment would.
-        if: steps.report.outputs.deploy == 'true'
-        run: |
-          go run ./cmd/publish -from verse-public.json -out dist -base-url "${PUBLIC_BASE_URL}"
 
       - name: Deploy
         if: steps.report.outputs.deploy == 'true'

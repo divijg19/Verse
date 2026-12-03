@@ -34,13 +34,13 @@ capability for one published work. Its entry page shows that work's published te
 first slide; it carries no other works, drafts, proposals or authoring chrome, and its one first-party
 script only wires Copy Text from the text the server rendered (it also reloads on a
 back/forward-cache restore). Private links also allow unauthenticated writes, but only after
-the holder redeems a per-link URL. Its submissions are appended, never applied automatically, and reviewed by the
-author in History or from the Share screen's **View suggestions** overlay. Entry and submission are rate-limited per address; a double-submit CSRF cookie is defence in
-depth, not the access control. A private link is a different capability for one person: the editor
-draft is keyed by the link, so two holders of the same URL would share one body. Use the explicit
-**New** action to create a separate link for each reviewer; the primary "Private Link" button
-returns the existing active link. Drafts persist after expiry or revocation but become unreachable through the
-guest routes. Re-entering the same link in a fresh browser resumes the same draft: the session nonce
+the holder redeems a per-link URL. Public submissions are appended, never applied automatically,
+and reviewed by the author in History or in **Manage Public Link**. Entry and submission are
+rate-limited per address; a double-submit CSRF cookie is defence in depth. A private link is a
+different capability for one person: the editor draft is keyed by the link, so two holders of the
+same URL would share one body. Use **New Private Link** in **Manage Private Links** for a separate
+reviewer. Drafts persist after expiry or revocation but become unreachable through the guest
+routes. Re-entering the same link in a fresh browser resumes the same draft: the session nonce
 is new, but the conversation is keyed by the link and branch, not by the cookie.
 
 The author's Share screen keeps ended rows for the record, sorted last, with no Copy URL. A link

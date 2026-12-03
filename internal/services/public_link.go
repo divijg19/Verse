@@ -261,29 +261,39 @@ func CreatePublicSubmission(ctx context.Context, link PublicLink, name, content 
 
 // ListPublicSubmissions returns a work's public feedback, newest first, with no limit.
 func ListPublicSubmissions(ctx context.Context, poemID string) ([]PublicSubmission, error) {
-	return listPublicSubmissions(ctx, poemID, 0)
+	return listPublicSubmissions(ctx, poemID, "", 0)
 }
 
-// ListRecentPublicSubmissions returns at most limit submissions for one work, newest first.
-//
-// History keeps the complete record. The Share overlay reads a bounded slice because a single
-// submission can be 200,000 runes; its own endpoint is fetched only when the overlay opens and
-// returns an explicit total so the bound is never presented as the whole record.
-func ListRecentPublicSubmissions(ctx context.Context, poemID string, limit int) ([]PublicSubmission, error) {
+// ListPublicSubmissionsPage reads a bounded page before a submission from the same work.
+func ListPublicSubmissionsPage(ctx context.Context, poemID, before string, limit int) ([]PublicSubmission, error) {
 	if limit <= 0 {
 		return []PublicSubmission{}, nil
 	}
-	return listPublicSubmissions(ctx, poemID, limit)
+	return listPublicSubmissions(ctx, poemID, before, limit)
 }
 
-func listPublicSubmissions(ctx context.Context, poemID string, limit int) ([]PublicSubmission, error) {
+func listPublicSubmissions(ctx context.Context, poemID, before string, limit int) ([]PublicSubmission, error) {
 	query := `
         SELECT id, link_id, poem_id, guest_name, content, created_at
-        FROM public_submissions WHERE poem_id = $1
-        ORDER BY created_at DESC, id DESC`
+        FROM public_submissions WHERE poem_id = $1`
 	args := []any{poemID}
+	if before != "" {
+		var createdAt time.Time
+		err := database.Pool.QueryRow(ctx, `
+			SELECT created_at FROM public_submissions WHERE poem_id = $1 AND id = $2`, poemID, before).Scan(&createdAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		// An ID breaks timestamp ties; new arrivals cannot shift subsequent pages.
+		query += ` AND (created_at, id) < ($2, $3)`
+		args = append(args, createdAt, before)
+	}
+	query += ` ORDER BY created_at DESC, id DESC`
 	if limit > 0 {
-		query += " LIMIT $2"
+		query += fmt.Sprintf(" LIMIT $%d", len(args)+1)
 		args = append(args, limit)
 	}
 	rows, err := database.Pool.Query(ctx, query, args...)

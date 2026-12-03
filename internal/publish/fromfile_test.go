@@ -3,6 +3,7 @@ package publish_test
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"testing"
@@ -52,6 +53,40 @@ func writeExport(t *testing.T, doc export.Document) string {
 		t.Fatalf("write the export file: %v", err)
 	}
 	return path
+}
+
+func TestBuildMarkerChangesWithRenderedOutput(t *testing.T) {
+	artifact := writeExport(t, export.Document{Format: export.Format, Version: export.FormatVersion})
+	marker := func(opts publish.Options) string {
+		t.Helper()
+		out := filepath.Join(t.TempDir(), "dist")
+		if _, err := publish.BuildFile(t.Context(), artifact, out, opts); err != nil {
+			t.Fatal(err)
+		}
+		digest := readBuild(t, out)["verse-build.txt"]
+		if len(digest) != 65 || digest[64] != '\n' {
+			t.Fatalf("invalid build marker: %q", digest)
+		}
+		if _, err := hex.DecodeString(string(digest[:64])); err != nil {
+			t.Fatal(err)
+		}
+		return string(digest)
+	}
+
+	opts := filePathOptions()
+	initial := marker(opts)
+	if initial != marker(opts) {
+		t.Fatal("identical output has different fingerprints")
+	}
+	opts.Tagline = "A different line for the same published set"
+	changed := marker(opts)
+	if initial == changed {
+		t.Fatal("changed markup did not change the fingerprint")
+	}
+	opts.BaseURL = "https://reader.example"
+	if changed == marker(opts) {
+		t.Fatal("changed public origin did not change the fingerprint")
+	}
 }
 
 // seedAndExport fills a scratch schema with a library and writes it out as an export file.

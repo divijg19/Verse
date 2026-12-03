@@ -1,6 +1,6 @@
 (() => {
   // web/ts/share_card.ts
-  async function copyText(text) {
+  async function copyText(text, container = document.body) {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -13,7 +13,9 @@
     field.style.position = "fixed";
     field.style.top = "0";
     field.style.opacity = "0";
-    document.body.appendChild(field);
+    const previous = document.activeElement;
+    container.appendChild(field);
+    field.focus({ preventScroll: true });
     field.select();
     let copied = false;
     try {
@@ -22,6 +24,9 @@
       copied = false;
     }
     field.remove();
+    if (previous instanceof HTMLElement && previous.isConnected) {
+      previous.focus({ preventScroll: true });
+    }
     return copied;
   }
   var titleFont = 'italic 44px Georgia, Cambria, "Times New Roman", serif';
@@ -164,18 +169,21 @@
         return "Active";
     }
   }
-  function rowControls(state, kind) {
+  function rowControls(state, kind, published = true) {
     const ended = isEnded(state);
     return {
-      copy: state === "active",
+      copy: published && state === "active",
       fresh: kind === "private" && !ended,
-      rotate: kind === "public" && state !== "unpublished",
-      revoke: !ended && state !== "unpublished",
+      rotate: kind === "public" && published && state !== "unpublished",
+      revoke: !ended,
     };
   }
-  var suggestionsOpener = null;
-  var suggestionsLocked = false;
-  var suggestionsLoading = false;
+  var activeManager = null;
+  var pending = new Set();
+  var wiredPickers = new WeakSet();
+  function mutationKey(kind, id) {
+    return `${kind}:${id}`;
+  }
   function picker() {
     return document.querySelector("#share-work-picker");
   }
@@ -194,24 +202,14 @@
     );
     return field?.value ?? "";
   }
-  async function selectedWork(id) {
-    try {
-      const response = await fetch(`/share/work/${encodeURIComponent(id)}`, {
-        headers: { accept: "application/json" },
-      });
-      if (!response.ok) {
-        return null;
-      }
-      return await response.json();
-    } catch {
-      return null;
-    }
-  }
-  async function fetchSubmissions(id) {
+  async function selectedWork(id, view, signal) {
     try {
       const response = await fetch(
-        `/share/work/${encodeURIComponent(id)}/submissions`,
-        { headers: { accept: "application/json" } },
+        `/share/work/${encodeURIComponent(id)}?view=${view}`,
+        {
+          headers: { accept: "application/json" },
+          signal,
+        },
       );
       if (!response.ok) {
         return null;
@@ -221,17 +219,55 @@
       return null;
     }
   }
-  async function postForm(path, fields) {
-    const body = new FormData();
+  async function fetchSubmissions(id, before, signal) {
+    try {
+      const path = `/share/work/${encodeURIComponent(id)}/submissions`;
+      const query = before ? `?before=${encodeURIComponent(before)}` : "";
+      const response = await fetch(path + query, {
+        headers: { accept: "application/json" },
+        signal,
+      });
+      if (!response.ok) {
+        return null;
+      }
+      return await response.json();
+    } catch {
+      return null;
+    }
+  }
+  async function postForm(path, fields, revoking = false) {
+    const body = new URLSearchParams();
     body.set("csrf", csrf());
     for (const [key, value] of Object.entries(fields)) {
       body.set(key, value);
     }
     try {
-      return await fetch(path, { method: "POST", body });
-    } catch {
-      return null;
-    }
+      const response = await fetch(path, {
+        method: "POST",
+        body,
+        redirect: "manual",
+        headers: { accept: "application/json" },
+      });
+      if (response.type === "opaqueredirect") return { ok: false, status: 401 };
+      if (!response.ok) return { ok: false, status: response.status };
+      if (
+        response.headers.get("content-type")?.split(";")[0] ===
+        "application/json"
+      ) {
+        const receipt = await response.json();
+        if (revoking && receipt?.revoked === true) return { ok: true, url: "" };
+        if (
+          !revoking &&
+          typeof receipt?.id === "string" &&
+          receipt.id &&
+          typeof receipt.url === "string" &&
+          receipt.url
+        ) {
+          return { ok: true, url: receipt.url };
+        }
+      }
+    } catch {}
+    return { ok: false, status: 0 };
   }
   function linkButtons(
     id,
@@ -303,28 +339,40 @@
     const pad = (n) => String(n).padStart(2, "0");
     return `${month} ${date.getUTCDate()}, ${date.getUTCFullYear()} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
   }
-  function suggestionsDialog() {
-    return document.querySelector("[data-suggestions-overlay]");
+  function isCurrent(manager) {
+    return (
+      activeManager === manager &&
+      manager.dialog.open &&
+      manager.dialog.isConnected &&
+      picker()?.value === manager.workID
+    );
   }
-  function closeSuggestions() {
-    const dialog = suggestionsDialog();
-    if (dialog?.open) {
-      dialog.close();
+  function finishManager(manager) {
+    if (activeManager !== manager) return;
+    activeManager = null;
+    manager.reads.abort();
+    unlockBodyScroll();
+    if (manager.opener.isConnected && !manager.opener.disabled) {
+      manager.opener.focus();
     }
   }
-  function renderSuggestions(submissions, total, unavailable) {
-    const list = document.querySelector("[data-suggestions-list]");
-    const status = document.querySelector("[data-suggestions-status]");
+  function closeManager(manager) {
+    manager.dialog.close();
+    finishManager(manager);
+  }
+  function renderSuggestions(manager, data) {
+    const list = manager.dialog.querySelector("[data-suggestions-list]");
+    const status = manager.dialog.querySelector("[data-suggestions-status]");
     if (!list || !status) {
       return;
     }
+    const { submissions, total, unavailable } = data;
     list.replaceChildren();
+    list.scrollTop = 0;
     if (submissions.length === 0) {
       const empty = document.createElement("p");
       empty.className = "verse-suggestions-empty";
-      empty.textContent = unavailable
-        ? "Suggestions are temporarily unavailable."
-        : "No suggestions for this work yet.";
+      empty.textContent = "No suggestions for this work yet.";
       list.appendChild(empty);
       status.textContent = "";
       return;
@@ -345,94 +393,50 @@
       status.textContent =
         "Suggestions are temporarily unavailable; showing what could be read.";
     } else if (total > submissions.length) {
-      status.textContent = `Showing the ${submissions.length} most recent of ${total} suggestions.`;
+      status.textContent = `${total} suggestions · Page ${manager.pages.length + 1}`;
     } else {
       status.textContent = "";
     }
   }
-  function wireSuggestions() {
-    const dialog = suggestionsDialog();
-    if (!dialog || dialog.dataset.suggestionsWired === "true") {
-      return;
-    }
-    if (suggestionsLocked && !dialog.open) {
-      unlockBodyScroll();
-      suggestionsLocked = false;
-    }
-    dialog.dataset.suggestionsWired = "true";
-    dialog.addEventListener("close", () => {
-      if (suggestionsLocked) {
-        unlockBodyScroll();
-        suggestionsLocked = false;
-      }
-      const opener = suggestionsOpener;
-      suggestionsOpener = null;
-      if (opener?.isConnected) {
-        opener.focus();
-      }
-    });
-    dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) {
-        dialog.close();
-      }
-    });
+  function syncSuggestionButtons(manager) {
+    const { dialog, pages, nextBefore, suggestionsLoading } = manager;
+    const newer = dialog.querySelector("[data-suggestions-newer]");
+    const older = dialog.querySelector("[data-suggestions-older]");
+    if (newer) newer.disabled = suggestionsLoading || pages.length === 0;
+    if (older) older.disabled = suggestionsLoading || !nextBefore;
   }
-  async function openSuggestions(opener) {
-    if (suggestionsLoading) {
-      return;
-    }
-    const dialog = suggestionsDialog();
-    if (!dialog || dialog.open) {
-      return;
-    }
-    const workID = picker()?.value ?? "";
-    if (!workID) {
-      return;
-    }
-    suggestionsOpener = opener;
-    suggestionsLoading = true;
-    const data = await fetchSubmissions(workID);
-    suggestionsLoading = false;
-    const current = suggestionsDialog();
-    if (
-      (picker()?.value ?? "") !== workID ||
-      !current ||
-      current !== dialog ||
-      !current.isConnected ||
-      current.open
-    ) {
-      if (suggestionsOpener === opener) {
-        suggestionsOpener = null;
-      }
-      return;
-    }
-    renderSuggestions(
-      data?.submissions ?? [],
-      data?.total ?? 0,
-      !data || data.unavailable,
+  async function loadSuggestions(manager, pages, pagingButton) {
+    if (manager.suggestionsLoading) return;
+    manager.suggestionsLoading = true;
+    syncSuggestionButtons(manager);
+    const status = manager.dialog.querySelector("[data-suggestions-status]");
+    if (status) status.textContent = "Loading suggestions…";
+    const data = await fetchSubmissions(
+      manager.workID,
+      pages[pages.length - 1] ?? "",
+      manager.reads.signal,
     );
-    current.showModal();
-    lockBodyScroll();
-    suggestionsLocked = true;
-    requestAnimationFrame(() => {
-      current.querySelector("[data-suggestions-close]")?.focus();
-    });
+    if (!isCurrent(manager)) return;
+    manager.suggestionsLoading = false;
+    if (!data || (data.unavailable && data.submissions.length === 0)) {
+      if (status)
+        status.textContent = "Suggestions are temporarily unavailable.";
+    } else {
+      manager.pages = pages;
+      manager.nextBefore = data.nextBefore;
+      renderSuggestions(manager, data);
+    }
+    syncSuggestionButtons(manager);
+    if (
+      pagingButton &&
+      (document.activeElement === document.body ||
+        document.activeElement === pagingButton ||
+        document.activeElement === manager.dialog)
+    ) {
+      manager.dialog.querySelector("[data-suggestions-list]")?.focus();
+    }
   }
-  function renderLinks(links) {
-    const section = document.querySelector("[data-links]");
-    const list = document.querySelector("[data-private-link-list]");
-    if (!section || !list) {
-      return;
-    }
-    section.hidden = false;
-    list.replaceChildren();
-    if (links.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "verse-share-links-empty";
-      empty.textContent = "No private links for this work.";
-      list.appendChild(empty);
-      return;
-    }
+  function renderLinks(list, links) {
     const ordered = [...links].sort(
       (a, b) => Number(isEnded(a.state)) - Number(isEnded(b.state)),
     );
@@ -466,23 +470,8 @@
       list.appendChild(row);
     }
   }
-  function renderPublicLinks(links) {
-    const section = document.querySelector("[data-links]");
-    const list = document.querySelector("[data-public-link-list]");
-    if (!section || !list) return;
-    section.hidden = false;
-    list.replaceChildren();
-    if (links.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "verse-share-links-empty";
-      empty.textContent = "No public links for this work.";
-      list.appendChild(empty);
-      return;
-    }
-    const ordered = [...links].sort(
-      (a, b) => Number(isEnded(a.state)) - Number(isEnded(b.state)),
-    );
-    for (const link of ordered) {
+  function renderPublicLinks(list, links, published) {
+    for (const link of links) {
       const row = document.createElement("div");
       row.className = isEnded(link.state)
         ? "verse-share-link-row verse-share-link-row-ended"
@@ -490,295 +479,384 @@
       const details = document.createElement("div");
       const summary = document.createElement("p");
       const count =
-        link.submissionCount > 0
-          ? ` · ${link.submissionCount} submission${link.submissionCount === 1 ? "" : "s"}`
-          : "";
+        link.submissionCount === null
+          ? " · Submission count unavailable"
+          : link.submissionCount > 0
+            ? ` · ${link.submissionCount} submission${link.submissionCount === 1 ? "" : "s"}`
+            : "";
       summary.textContent = `Public · ${stateLabel(link.state)}${count}`;
       const times = document.createElement("small");
       times.textContent = `Created ${formatTime(link.createdAt)}`;
       details.append(summary, times);
-      const open = document.createElement("button");
-      open.type = "button";
-      open.className = "verse-share-link-open";
-      open.dataset.suggestionsOpen = "";
-      open.textContent = "View suggestions";
-      open.setAttribute("aria-label", "View recent suggestions for this work");
       row.append(
         details,
         linkButtons(
           link.id,
           "data-public-copy",
           "data-public-revoke",
-          rowControls(link.state, "public"),
+          rowControls(link.state, "public", published),
           link.url ?? "",
           null,
           "data-public-rotate",
         ),
-        open,
       );
       list.appendChild(row);
     }
   }
-  async function refreshLinks(id) {
-    closeSuggestions();
-    const data = await selectedWork(id);
-    if (!data) {
-      for (const selector of [
-        "[data-private-link-list]",
-        "[data-public-link-list]",
-      ]) {
-        const list = document.querySelector(selector);
-        if (!list) continue;
-        list.replaceChildren();
-        const empty = document.createElement("p");
-        empty.className = "verse-share-links-empty";
-        empty.textContent = "This work is no longer available.";
-        list.appendChild(empty);
-      }
-      report("This work is no longer available.");
-      return;
-    }
-    renderLinks(data.links ?? []);
-    renderPublicLinks(data.publicLinks ?? []);
+  function managerStatus(manager, message) {
+    const status = manager.dialog.querySelector("[data-manager-status]");
+    if (status) status.textContent = message;
   }
-  function syncLinkButton(select) {
-    const option = select.selectedOptions[0];
-    const published = option?.getAttribute("data-published") === "true";
-    const configured =
-      document
-        .querySelector("[data-public-address-configured]")
-        ?.getAttribute("data-public-address-configured") === "true";
-    for (const button of document.querySelectorAll(
-      'button[data-share-action="link"], button[data-share-action="public"]',
-    )) {
-      const action = button.getAttribute("data-share-action");
-      button.disabled = !published || (action === "link" && !configured);
-      button.title = !published
-        ? "Publish this work first"
-        : action === "link" && !configured
-          ? "Set PUBLIC_BASE_URL to the reader origin"
-          : "";
-    }
-    const hint = document.querySelector(".verse-share-link-hint");
-    if (hint) {
-      hint.hidden = published && configured;
-    }
-    const status = statusLine();
-    if (status) {
-      status.textContent = "";
-    }
+  function linkFlag(kind) {
+    return kind === "private" ? "privateLink" : "publicLink";
   }
-  function init() {
+  function canManage(option, kind) {
+    return option.dataset[linkFlag(kind)] !== "false";
+  }
+  function updateOption(id, kind, exists, published) {
     const select = picker();
-    if (!select || select.dataset.shareWired === "true") {
-      return;
+    const option =
+      select && Array.from(select.options).find((item) => item.value === id);
+    if (!select || !option) return;
+    option.dataset[linkFlag(kind)] = String(exists);
+    if (published !== undefined) option.dataset.published = String(published);
+    if (select.value === id) syncActions(select);
+  }
+  async function refreshManager(manager, message = "") {
+    const { dialog, kind, workID } = manager;
+    const list = dialog.querySelector(`[data-${kind}-link-list]`);
+    const create = dialog.querySelector("[data-link-create]");
+    if (!list || !create) return;
+    const data = await selectedWork(workID, kind, manager.reads.signal);
+    if (!isCurrent(manager)) return;
+    const returnFocus =
+      document.activeElement === document.body ||
+      list.contains(document.activeElement);
+    list.replaceChildren();
+    create.disabled = true;
+    if (kind === "public") create.hidden = true;
+    const links = kind === "private" ? data?.links : data?.publicLinks;
+    if (!data || !links) {
+      list.textContent = "Link information is temporarily unavailable.";
+      managerStatus(manager, message);
+    } else {
+      updateOption(workID, kind, links.length > 0, data.isPublished);
+      if (kind === "private" && data.links) {
+        renderLinks(list, data.links);
+        if (!links.length) list.textContent = "No private links for this work.";
+        create.disabled = false;
+      }
+      if (kind === "public" && data.publicLinks) {
+        renderPublicLinks(list, data.publicLinks, data.isPublished);
+        if (!links.length) list.textContent = "No public link for this work.";
+        create.hidden = links.length > 0 || !data.isPublished;
+        create.disabled = create.hidden;
+      }
+      const publicationNote =
+        kind === "public" && !data.isPublished
+          ? "Publish this work to use its public submission link."
+          : "";
+      managerStatus(
+        manager,
+        [message, publicationNote].filter(Boolean).join(" "),
+      );
     }
-    select.dataset.shareWired = "true";
-    wireSuggestions();
-    select.addEventListener("change", () => {
-      syncLinkButton(select);
-      if (select.value) {
-        refreshLinks(select.value);
+    if (returnFocus) dialog.querySelector("[data-manager-close]")?.focus();
+  }
+  function openManager(kind, option, opener) {
+    if (activeManager?.dialog.open) return;
+    if (activeManager) finishManager(activeManager);
+    const dialog = document.querySelector(`[data-link-manager="${kind}"]`);
+    if (!dialog) return;
+    const manager = {
+      dialog,
+      opener,
+      kind,
+      workID: option.value,
+      reads: new AbortController(),
+      pages: [],
+      nextBefore: "",
+      suggestionsLoading: false,
+    };
+    const work = dialog.querySelector("[data-manager-work]");
+    if (work) work.textContent = option.text;
+    const list = dialog.querySelector(`[data-${kind}-link-list]`);
+    if (list) list.textContent = "Loading links…";
+    const create = dialog.querySelector("[data-link-create]");
+    if (create) {
+      create.disabled = true;
+      create.hidden = kind === "public";
+    }
+    dialog.querySelector("[data-suggestions-list]")?.replaceChildren();
+    managerStatus(manager, "");
+    dialog.showModal();
+    activeManager = manager;
+    lockBodyScroll();
+    dialog.querySelector("[data-manager-close]")?.focus();
+    refreshManager(manager);
+    if (kind === "public") loadSuggestions(manager, []);
+  }
+  async function mutateLink(manager, button) {
+    const { dialog, workID, kind } = manager;
+    const key = mutationKey(kind, workID);
+    if (pending.has(key)) return;
+    const controls = button.dataset;
+    const rotate = controls.publicRotate;
+    const revoke = controls.revoke ?? controls.publicRevoke;
+    const create =
+      controls.linkCreate !== undefined || controls.new !== undefined;
+    if (!rotate && !revoke && !create) return;
+    const base = kind === "private" ? "/share/link" : "/share/public-link";
+    const path = rotate
+      ? `${base}/rotate`
+      : revoke
+        ? `${base}/revoke`
+        : kind === "private"
+          ? `${base}/new`
+          : base;
+    const link = rotate ?? revoke;
+    const rowButtons = dialog.querySelectorAll(
+      "[data-link-create]:enabled, [data-private-link-list] button, [data-public-link-list] button",
+    );
+    pending.add(key);
+    for (const rowButton of rowButtons) rowButton.disabled = true;
+    managerStatus(manager, "Updating link…");
+    try {
+      const response = await postForm(
+        path,
+        link ? { id: workID, link } : { id: workID },
+        Boolean(revoke),
+      );
+      if (response.ok) updateOption(workID, kind, true);
+      if (!isCurrent(manager)) return;
+      if (!response.ok) {
+        const error =
+          response.status === 401
+            ? "Your session has expired. Sign in again to manage links."
+            : response.status === 0
+              ? "Could not confirm the update. Check the link list before trying again."
+              : rotate
+                ? "Could not rotate the link."
+                : revoke
+                  ? "Could not revoke the link."
+                  : "Could not create the link.";
+        await refreshManager(manager, error);
+        return;
+      }
+      const copied = !revoke && (await copyText(response.url, dialog));
+      if (!isCurrent(manager)) return;
+      const outcome = revoke
+        ? "Link revoked."
+        : rotate
+          ? "Link rotated. The previous URL no longer works."
+          : "Link created.";
+      const clipboard = revoke
+        ? ""
+        : copied
+          ? " URL copied."
+          : " Use Copy to try again.";
+      await refreshManager(manager, outcome + clipboard);
+    } finally {
+      pending.delete(key);
+    }
+  }
+  function wireManager(dialog) {
+    dialog.addEventListener("close", () => {
+      const manager = activeManager;
+      if (manager?.dialog === dialog && !dialog.open) finishManager(manager);
+    });
+    dialog.addEventListener("click", async (event) => {
+      const manager = activeManager;
+      if (manager?.dialog !== dialog || !isCurrent(manager)) return;
+      const target = event.target;
+      if (target === dialog) {
+        closeManager(manager);
+      } else if (target instanceof HTMLButtonElement) {
+        if (target.dataset.managerClose !== undefined) {
+          closeManager(manager);
+        } else if (
+          target.dataset.suggestionsOlder !== undefined &&
+          manager.nextBefore
+        ) {
+          await loadSuggestions(
+            manager,
+            [...manager.pages, manager.nextBefore],
+            target,
+          );
+        } else if (
+          target.dataset.suggestionsNewer !== undefined &&
+          manager.pages.length
+        ) {
+          await loadSuggestions(manager, manager.pages.slice(0, -1), target);
+        } else if (target.dataset.copyUrl) {
+          const ok = await copyText(target.dataset.copyUrl, dialog);
+          if (isCurrent(manager))
+            managerStatus(
+              manager,
+              ok ? "Link copied." : "Could not copy the link.",
+            );
+        } else {
+          await mutateLink(manager, target);
+        }
       }
     });
-    syncLinkButton(select);
-    if (select.value) {
-      refreshLinks(select.value);
-    }
-    if (document.body.dataset.revokeWired !== "true") {
-      document.body.dataset.revokeWired = "true";
-      document.body.addEventListener("click", async (event) => {
-        const target = event.target;
-        if (!(target instanceof HTMLButtonElement)) {
-          return;
-        }
-        if (target.dataset.suggestionsClose !== undefined) {
-          closeSuggestions();
-          return;
-        }
-        if (target.dataset.suggestionsOpen !== undefined) {
-          openSuggestions(target);
-          return;
-        }
-        const freshID = target.dataset.new;
-        if (freshID) {
-          const current = picker();
-          const workID = current?.value ?? "";
-          const response = await postForm("/share/link/new", { id: workID });
-          if (!response?.ok) {
-            report("Could not create a new private link.");
-            return;
-          }
-          const data = await response.json();
-          const ok = await copyText(data.url);
-          report(
-            ok
-              ? "New private link copied."
-              : "New link created, but the clipboard is unavailable.",
-          );
-          await refreshLinks(workID);
-          return;
-        }
-        const rotateID = target.dataset.publicRotate;
-        if (rotateID) {
-          const current = picker();
-          const workID = current?.value ?? "";
-          const response = await postForm("/share/public-link/rotate", {
-            id: workID,
-            link: rotateID,
-          });
-          if (!response?.ok) {
-            report("Could not rotate that public link.");
-            return;
-          }
-          const data = await response.json();
-          const ok = await copyText(data.url);
-          report(
-            ok
-              ? "Public link rotated and copied. The previous URL no longer works."
-              : "Public link rotated, but the clipboard is unavailable.",
-          );
-          await refreshLinks(workID);
-          return;
-        }
-        const copyID = target.dataset.copy ?? target.dataset.publicCopy;
-        if (copyID) {
-          const url = target.dataset.copyUrl;
-          if (url) {
-            copyText(url).then((ok) =>
-              report(
-                ok
-                  ? "Link copied."
-                  : "Could not copy this browser's clipboard.",
-              ),
-            );
-          }
-          return;
-        }
-        const linkID = target.dataset.revoke;
-        const publicID = target.dataset.publicRevoke;
-        if (!linkID && !publicID) {
-          return;
-        }
-        const current = picker();
-        const workID = current?.value ?? "";
-        const response = await postForm(
-          publicID ? "/share/public-link/revoke" : "/share/link/revoke",
-          { id: workID, link: publicID ?? linkID ?? "" },
-        );
-        if (response?.ok) {
-          report("Link revoked.");
-          await refreshLinks(workID);
-        } else {
-          report("Could not revoke that link.");
-        }
-      });
-    }
+  }
+  function syncActions(select) {
+    const option = select.selectedOptions[0];
+    const published = option?.dataset.published === "true";
+    const configured =
+      select.closest(".verse-share-panel")?.dataset.publicAddressConfigured ===
+      "true";
     for (const button of document.querySelectorAll(
       "button[data-share-action]",
     )) {
-      button.addEventListener("click", async () => {
-        const action = button.getAttribute("data-share-action");
-        const id = select.value;
-        if (!id) {
-          report("Choose a work first.");
-          return;
-        }
-        if (action === "public") {
-          const response = await postForm("/share/public-link", { id });
-          if (!response?.ok) {
-            report(
-              response?.status === 409
-                ? "Publish the work first, or use Rotate on an existing public link."
-                : "Could not create a public link.",
-            );
-            return;
-          }
-          const data = await response.json();
-          const ok = await copyText(data.url);
+      const action = button.dataset.shareAction;
+      button.disabled = !select.value;
+      if (action === "link") button.disabled ||= !published || !configured;
+      if (action !== "private" && action !== "public") continue;
+      const manage = Boolean(
+        select.value && option && canManage(option, action),
+      );
+      const label = button.querySelector("p");
+      if (label)
+        label.textContent =
+          action === "private"
+            ? manage
+              ? "Manage Private Links"
+              : "Copy Private Link"
+            : manage
+              ? "Manage Public Link"
+              : "Copy Public Link";
+      if (manage) button.setAttribute("aria-haspopup", "dialog");
+      else button.removeAttribute("aria-haspopup");
+      if (action === "public") button.disabled ||= !manage && !published;
+    }
+    const hint = document.querySelector(".verse-share-link-hint");
+    if (hint) {
+      hint.hidden = !select.value || (published && configured);
+      hint.textContent = published
+        ? "Set PUBLIC_BASE_URL to copy the reader-page link."
+        : "Publish this work before sharing its reader page or creating a public submission link.";
+    }
+  }
+  async function firstLink(kind, select, id, button) {
+    const key = mutationKey(kind, id);
+    if (pending.has(key)) return;
+    const stillCurrent = () => select.isConnected && select.value === id;
+    pending.add(key);
+    button.setAttribute("aria-busy", "true");
+    report("Getting link…");
+    try {
+      const path = kind === "private" ? "/share/link" : "/share/public-link";
+      const response = await postForm(path, { id });
+      if (response.ok) {
+        updateOption(id, kind, true);
+        const ok = stillCurrent() && (await copyText(response.url));
+        if (stillCurrent())
           report(
             ok
-              ? data.created
-                ? "Public link created and copied."
-                : "Existing public link copied."
-              : "Could not copy the link.",
+              ? "Link copied."
+              : `Link is ready. Use ${kind === "private" ? "Manage Private Links" : "Manage Public Link"} to copy it.`,
           );
-          await refreshLinks(id);
-          return;
-        }
-        if (action === "private") {
-          const response = await postForm("/share/link", { id });
-          if (!response?.ok) {
-            report("Could not create a private link.");
-            return;
-          }
-          const data = await response.json();
-          const ok = await copyText(data.url);
+        return;
+      }
+      if (response.status === 409 && stillCurrent()) {
+        const data = await selectedWork(id, kind);
+        const links = kind === "private" ? data?.links : data?.publicLinks;
+        if (data && links)
+          updateOption(id, kind, links.length > 0, data.isPublished);
+        if (stillCurrent() && links?.length) {
           report(
-            ok
-              ? data.created
-                ? "Private link created and copied."
-                : "Existing private link copied."
-              : "Could not copy the link.",
+            "A link already exists. Open its manager to see the available actions.",
           );
-          await refreshLinks(id);
           return;
         }
-        const data = await selectedWork(id);
-        if (!data) {
-          report("The work could not be loaded.");
-          return;
-        }
-        if (action === "text") {
-          const ok = await copyText(`${data.title}
+      }
+      if (stillCurrent())
+        report(
+          response.status === 401
+            ? "Your session has expired. Sign in again to get a link."
+            : `Could not confirm a ${kind} link.`,
+        );
+    } finally {
+      pending.delete(key);
+      button.removeAttribute("aria-busy");
+    }
+  }
+  async function copyWork(action, select, id) {
+    const stillCurrent = () => select.isConnected && select.value === id;
+    const data = await selectedWork(id, "copy");
+    if (!stillCurrent()) return;
+    if (!data) {
+      report("The work could not be loaded.");
+    } else if (action === "card") {
+      const work = {
+        title: data.title,
+        body: data.body,
+        address: data.address,
+        published: data.published,
+      };
+      const ok = await savePNG(work);
+      if (stillCurrent())
+        report(ok ? "Card saved." : "This browser could not save the card.");
+    } else if (action === "link" && !data.address) {
+      report(
+        data.isPublished
+          ? "Set PUBLIC_BASE_URL to the reader origin to copy the reader-page link."
+          : "Publish this work first.",
+      );
+    } else {
+      const ok = await copyText(
+        action === "text"
+          ? `${data.title}
 
-${data.body}`);
-          report(
-            ok ? "Text copied." : "Could not copy this browser's clipboard.",
-          );
-          return;
-        }
-        if (action === "link") {
-          if (!data.isPublished) {
-            report("Publish this work first.");
-            return;
-          }
-          if (!data.address) {
-            report(
-              data.publicAddressConfigured
-                ? "This work has no public address yet."
-                : "Set PUBLIC_BASE_URL to the reader origin to copy a public link.",
-            );
-            return;
-          }
-          const ok = await copyText(data.address);
-          report(
-            ok ? "Address copied." : "Could not copy this browser's clipboard.",
-          );
-          return;
-        }
-        if (action === "card") {
-          const work = {
-            title: data.title,
-            body: data.body,
-            address: data.address,
-            published: data.published,
-          };
-          const ok = await savePNG(work);
-          report(ok ? "Card saved." : "This browser could not save the card.");
+${data.body}`
+          : data.address,
+      );
+      if (stillCurrent())
+        report(
+          ok
+            ? action === "text"
+              ? "Text copied."
+              : "Address copied."
+            : "Could not copy to this browser's clipboard.",
+        );
+    }
+  }
+  function init() {
+    if (activeManager && !activeManager.dialog.isConnected)
+      finishManager(activeManager);
+    const select = picker();
+    if (!select || wiredPickers.has(select)) return;
+    wiredPickers.add(select);
+    for (const dialog of document.querySelectorAll("[data-link-manager]")) {
+      if (dialog.open) dialog.close();
+      wireManager(dialog);
+    }
+    select.addEventListener("change", () => {
+      if (activeManager) closeManager(activeManager);
+      syncActions(select);
+      report("");
+    });
+    syncActions(select);
+    for (const button of document.querySelectorAll(
+      "button[data-share-action]",
+    )) {
+      button.addEventListener("click", () => {
+        const action = button.dataset.shareAction;
+        const option = select.selectedOptions[0];
+        if (!option?.value || !action) return;
+        if (action === "private" || action === "public") {
+          if (pending.has(mutationKey(action, option.value))) return;
+          if (canManage(option, action)) openManager(action, option, button);
+          else firstLink(action, select, option.value, button);
+        } else {
+          copyWork(action, select, option.value);
         }
       });
     }
   }
   document.addEventListener("DOMContentLoaded", init);
   document.body.addEventListener("htmx:afterSwap", init);
-  document.body.addEventListener("htmx:afterSwap", () => {
-    if (
-      suggestionsLocked &&
-      !document.querySelector("[data-suggestions-overlay]")
-    ) {
-      unlockBodyScroll();
-      suggestionsLocked = false;
-    }
-  });
+  document.body.addEventListener("htmx:historyRestore", init);
 })();

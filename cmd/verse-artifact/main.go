@@ -12,8 +12,7 @@
 // a Go file are two strings that can disagree, and the disagreement would be a deploy that
 // silently reads the wrong key.
 //
-// The digest of the published set is printed, because the deployment compares it with the live
-// site's own digest to decide whether anything a reader can see has changed.
+// The digest of the published set is printed to identify the artifact in the deployment log.
 package main
 
 import (
@@ -56,6 +55,10 @@ func run() error {
 	}
 
 	body, digest, err := fetch(ctx, cfg, *expect)
+	if *expect == "" && errors.Is(err, push.ErrNotFound) {
+		// Empty stdout is reserved for an absent artifact. A successful fetch always prints a digest.
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -77,33 +80,36 @@ func run() error {
 // publication would otherwise read the previous published set and build the previous site, which
 // looks like the publication did not take.
 //
-// The wait is bounded. A store that has not caught up in two minutes is not going to, and the
-// deployment proceeds with what it has -- the caller compares the digest it gets against the live
-// site's own, so a stale artifact does not redeploy a stale site.
-func fetch(ctx context.Context, cfg push.Config, expect string) ([]byte, string, error) {
-	for attempt := 1; ; attempt++ {
+// A dispatched build never substitutes a different artifact, even when the wait expires.
+func fetch(ctx context.Context, cfg push.Config, expect string) (body []byte, digest string, err error) {
+	if expect != "" {
+		defer func() {
+			if errors.Is(err, context.DeadlineExceeded) {
+				err = fmt.Errorf("the store did not return the dispatched digest %q: %w", expect, err)
+			}
+		}()
+	}
+	for {
 		body, err := cfg.Read(ctx)
-		if err != nil {
+		switch {
+		case err == nil:
+			digest, err := digestOf(body)
+			if err != nil {
+				return nil, "", err
+			}
+			if expect == "" || digest == expect {
+				return body, digest, nil
+			}
+			log.Printf("the store is serving digest %q; waiting for %q", digest, expect)
+		case expect != "" && errors.Is(err, push.ErrNotFound):
+			log.Printf("the store has no artifact yet; waiting for digest %q", expect)
+		default:
 			return nil, "", err
 		}
-
-		digest, err := digestOf(body)
-		if err != nil {
-			return nil, "", err
-		}
-
-		if expect == "" || digest == expect {
-			return body, digest, nil
-		}
-
-		log.Printf("the store is serving %s and %s was expected; waiting", digest, expect)
 
 		select {
 		case <-ctx.Done():
-			// The store has not caught up. What is here is returned rather than nothing:
-			// the caller compares the digest and decides what to do about it.
-			log.Printf("the store did not catch up in time; using the published set it has")
-			return body, digest, nil
+			return nil, "", ctx.Err()
 		case <-time.After(10 * time.Second):
 		}
 	}
@@ -111,9 +117,8 @@ func fetch(ctx context.Context, cfg push.Config, expect string) ([]byte, string,
 
 // digestOf reads the digest out of a published set.
 //
-// The digest is read from the file rather than recomputed, because the file's own digest is what
-// the deployment will compare against the live site's -- and the two are the same value only if
-// the file is intact.
+// The digest is read from the file rather than recomputed here. The publisher checks the digest
+// against the contents before rendering the site.
 func digestOf(body []byte) (string, error) {
 	var doc export.Document
 	if err := json.Unmarshal(body, &doc); err != nil {

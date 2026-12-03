@@ -696,10 +696,9 @@ A Public Link is an unauthenticated URL for one published work. The page opens o
 with that work's full title and body and a Copy Text button; a second slide holds the suggestion
 form. Switching uses native radios and CSS, so it works with JavaScript disabled, and the page
 never exposes another work or any authoring surface. Anyone holding the URL can send a text;
-every submission is appended and appears in the work's History as "Public · read only"; the newest
-ones can also be read from **View suggestions** on each public-link row of the Share screen, while
-History stays the complete record. Nothing is applied to the work automatically, and there is no moderation queue in this release: revoke the link
-from the Share screen if submissions become unwanted. The link lives until revoked, including after
+every submission is appended and appears in the work's History as "Public · read only" and in the
+Share screen's **Manage Public Link** dialog. Nothing is applied to the work automatically; revoke
+the link in the dialog if submissions become unwanted. The link lives until revoked, including after
 the work is unpublished, but the submit route re-checks `published_at` and `deleted_at` on every
 request so a withdrawn work cannot receive more text.
 
@@ -812,13 +811,13 @@ public.
 
 The export is the works a reader can see and nothing else: `cmd/verse-export --public` and
 `cmd/verse-publish` both apply the publisher's own filter, so a draft cannot reach the artifact even
-by accident. The artifact carries a digest of that published set, and every page records it, so the
-live site is the record of what was last deployed and a build can tell whether anything a reader can
-see has changed.
+by accident. The artifact carries a digest of that published set, and every page records it.
 
 The deployment is a GitHub Actions workflow, `.github/workflows/publish.yml`. It runs every fifteen
-minutes, on a dispatch from the authoring side, or by hand. It fetches the artifact, compares the
-digest with the live site's, and deploys only when they differ.
+minutes, on a dispatch from the authoring side, or by hand. It fetches the artifact, builds and
+validates the site, and compares the generated `verse-build.txt` fingerprint with the live copy.
+The fingerprint covers output paths and bytes, so a UI or configuration change can deploy without
+a change to the poems. A missing live marker causes one deployment to publish it.
 
 ```bash
 # What is published right now. Writes nothing.
@@ -866,8 +865,8 @@ With no links configured the pill is a plain link home, because a button that op
 worse than a link.
 
 Every archive row offers three actions: **Copy Text**, **Copy Link** and **Card Export**. The
-authoring side's Share screen has those three plus **Private Link**, which is deliberately not a
-publication. The first three are backed by one shared TypeScript module, so the two surfaces cannot
+authoring side's Share screen has those three plus separate private and public submission link
+actions. The first three are backed by one shared TypeScript module, so the two surfaces cannot
 disagree about what a name means. The buttons start hidden and the script reveals them only after
 wiring them, so a reader without the script never sees a control that does nothing.
 
@@ -884,15 +883,17 @@ Copy Text reads that rendered text from its own DOM; it holds no other work, no 
 authoring chrome. Card Export draws a 1200x630 PNG on a canvas from the same text and saves it
 locally, with no request to any other origin.
 
-On the authoring side, the Share screen has a work picker. The actions use a small authenticated
-endpoint to read the selected work when an action needs its text; public suggestions are fetched from
-a second endpoint only when the overlay opens. Copy Link is disabled for a draft,
-because a link to an unpublished work would lead nowhere; it says so rather than handing out an
-address that will 404. The endpoint builds that address from `PUBLIC_BASE_URL`, which is why the
-authoring service needs the reader's origin set. Expired and revoked rows stay visible under
-"Links", last in each list, with no Copy URL; New (private) or Rotate (public) issues a replacement.
-Unrecoverable rows are labelled as such rather than called ended, because an existing holder's URL
-still works.
+On the authoring side, **Copy Link** copies the reader address. It requires a published work and
+`PUBLIC_BASE_URL`. **Copy Private Link** and **Copy Public Link** instead issue the first submission
+link of their kind and try to copy it. Once issued, the action becomes **Manage Private Links** or
+**Manage Public Link** for that work, even if the clipboard failed.
+
+The managers load their link rows on open. Ended private rows remain visible after the active ones;
+**New Private Link** or a private row's **New** issues a separate link. Public **Rotate** replaces the
+URL on the same row. Unrecoverable rows have no Copy control because the URL cannot be recovered
+for the author, even though it still works for an existing holder. The public manager loads
+suggestions below the link, 20 at a time, and keeps retained feedback readable after revocation or
+withdrawal.
 
 ### Private links and suggested changes
 
@@ -917,8 +918,8 @@ the Share screen; unlike a public link, it grants a limited session rather than 
   first-party and only autosaves, so the plain form still works without it.
 - **One link, one person, one conversation.** A link is a bearer capability, so it must be given to
   one person. The draft is keyed by the link: two holders of the same URL would share one body and
-  could read or overwrite each other's unsent text. For another reviewer, click **New** on the row;
-  the primary "Private Link" button returns the existing active link. Re-entering the same URL in a
+  could read or overwrite each other's unsent text. For another reviewer, use **New Private Link**
+  or the row's **New** action in **Manage Private Links**. Re-entering the same URL in a
   fresh browser resumes that link's draft: the session cookie is new, but the conversation is keyed
   by `(link_id, branch)`.
 - **A continuous draft per branch.** `guest_drafts` holds one body per `(link_id, branch)`, autosaved
@@ -1024,7 +1025,8 @@ safety net for a dispatch that was missed.
 The dispatch carries the digest of the published set it was dispatched for. KV is eventually
 consistent -- a value written a moment ago may not be readable from everywhere for up to a minute --
 so the workflow waits for the artifact it was dispatched for rather than building the one that
-happened to be there.
+happened to be there. If that digest never arrives, the dispatch fails without replacing the live
+site. A scheduled or manual run reads the current artifact; only a missing key is a normal skip.
 
 ### What the operator sets
 

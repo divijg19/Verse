@@ -32,7 +32,10 @@ export interface ShareWork {
  * browsers and when the reader has denied permission, so a failure is a normal outcome rather than
  * an exception. The callers use the result to say what happened instead of guessing.
  */
-export async function copyText(text: string): Promise<boolean> {
+export async function copyText(
+  text: string,
+  container = document.body,
+): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
@@ -52,7 +55,10 @@ export async function copyText(text: string): Promise<boolean> {
   field.style.top = "0";
   field.style.opacity = "0";
 
-  document.body.appendChild(field);
+  // The fallback must stay inside an open modal; the rest of the document is inert.
+  const previous = document.activeElement;
+  container.appendChild(field);
+  field.focus({ preventScroll: true });
   field.select();
 
   let copied = false;
@@ -63,6 +69,9 @@ export async function copyText(text: string): Promise<boolean> {
   }
 
   field.remove();
+  if (previous instanceof HTMLElement && previous.isConnected) {
+    previous.focus({ preventScroll: true });
+  }
   return copied;
 }
 

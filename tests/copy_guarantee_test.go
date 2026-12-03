@@ -16,7 +16,7 @@ func TestAuthorCopyUsesServerURL(t *testing.T) {
 	}
 	for _, needle := range []string{
 		`copy.setAttribute("data-copy-url", url)`,
-		`const url = target.dataset.copyUrl;`,
+		`copyText(target.dataset.copyUrl, dialog)`,
 		`link.url ?? ""`,
 	} {
 		if !strings.Contains(source, needle) {
@@ -24,14 +24,14 @@ func TestAuthorCopyUsesServerURL(t *testing.T) {
 		}
 	}
 
-	// The two explicit actions must stay wired alongside the idempotent primary buttons. These are
-	// row-level buttons built in TypeScript, so the compiled bundle must carry them too.
+	// The compiled bundle must carry the explicit manager actions as well as first-use creation.
 	for _, needle := range []string{
-		`/share/link/new`,
-		`/share/public-link/rotate`,
+		`/share/link`,
+		`/share/public-link`,
+		"${base}/new",
+		"${base}/rotate",
 		`data-new`,
 		`data-public-rotate`,
-		`data.created`,
 		`rowControls`,
 		`isEnded`,
 		`unrecoverable`,
@@ -78,14 +78,14 @@ func TestShareBundleWiresTheSuggestionsOverlay(t *testing.T) {
 	source := readRepoFile(t, filepath.Join("web", "ts", "share.ts"))
 	bundle := readRepoFile(t, filepath.Join("static", "js", "share.js"))
 	for _, needle := range []string{
-		`data-suggestions-overlay`,
+		`data-link-manager`,
 		`data-suggestions-list`,
 		`showModal`,
 		`lockBodyScroll`,
 		`unlockBodyScroll`,
-		`suggestionsLocked`,
-		`suggestionsLoading`,
-		`suggestionsOpen`,
+		`reads.abort()`,
+		`activeManager`,
+		`nextBefore`,
 		`text.textContent = submission.content`,
 		`encodeURIComponent(id)}/submissions`,
 		`unavailable`,
@@ -94,9 +94,7 @@ func TestShareBundleWiresTheSuggestionsOverlay(t *testing.T) {
 		`dialog.addEventListener("close"`,
 		`dialog.close()`,
 		`opener.focus()`,
-		`opener?.isConnected`,
-		`dataset.suggestionsWired`,
-		`requestAnimationFrame`,
+		`opener.isConnected`,
 		`function formatUTC(raw`,
 		`formatUTC(submission.createdAt)`,
 		`getUTCMonth()`,

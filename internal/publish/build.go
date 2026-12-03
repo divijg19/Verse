@@ -2,8 +2,11 @@ package publish
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 
 	publictempl "github.com/divijg19/Verse/templ"
 )
@@ -63,6 +66,7 @@ func build(ctx context.Context, out string, opts Options, works []publictempl.Pu
 		return Report{}, fmt.Errorf("the public build failed validation: %w", err)
 	}
 
+	files["verse-build.txt"] = buildMarker(files)
 	if err := WriteDir(out, files); err != nil {
 		return Report{}, err
 	}
@@ -73,4 +77,16 @@ func build(ctx context.Context, out string, opts Options, works []publictempl.Pu
 	}
 
 	return report, nil
+}
+
+// buildMarker fingerprints the complete validated output before the marker itself is added.
+func buildMarker(files map[string][]byte) []byte {
+	digest := sha256.New()
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		body := files[name]
+		// Hash writes cannot fail. Lengths keep adjacent names and bodies unambiguous.
+		_, _ = digest.Write(fmt.Appendf(nil, "%d:%s%d:", len(name), name, len(body)))
+		_, _ = digest.Write(body)
+	}
+	return fmt.Appendf(nil, "%x\n", digest.Sum(nil))
 }
