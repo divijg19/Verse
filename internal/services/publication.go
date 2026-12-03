@@ -20,6 +20,53 @@ import (
 // a mistake in the request, and the author needs to know which it is.
 var ErrNotPublishable = errors.New("not publishable")
 
+// RecyclePoem withdraws and soft-deletes a live work in one statement. The row lock makes the
+// previous publication state agree with the row actually recycled, even during a concurrent publish.
+// A miss, including a repeated recycle, leaves the published set untouched.
+func RecyclePoem(ctx context.Context, id string) (bool, error) {
+	if err := database.Require(); err != nil {
+		return false, err
+	}
+
+	var wasPublished bool
+	err := database.Pool.QueryRow(ctx, `
+		WITH live AS (
+			SELECT id, (`+models.PublishedFilter+`) AS was_published
+			FROM poems WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+		)
+		UPDATE poems SET published_at = NULL, deleted_at = now()
+		FROM live WHERE poems.id = live.id
+		RETURNING live.was_published`, id).Scan(&wasPublished)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrNotFound
+	}
+	return wasPublished, err
+}
+
+// RestorePoem returns a recycled work as a draft, including rows recycled before withdrawal
+// cleared their publication instant. An already-live or missing work is a clean miss.
+func RestorePoem(ctx context.Context, id string) error {
+	if err := database.Require(); err != nil {
+		return err
+	}
+
+	tag, err := database.Pool.Exec(ctx,
+		`UPDATE poems SET published_at = NULL, deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// A version restore of a live work is an edit. Only an undelete clears publication.
+// replaceContent executes this under the same row lock as the version-history write.
+const restorePoemVersionSQL = `
+	UPDATE poems SET published_at = CASE WHEN deleted_at IS NULL THEN published_at ELSE NULL END,
+		content = $1, deleted_at = NULL WHERE id = $2`
+
 // PublishPoem makes a work public.
 //
 // Publication is an explicit act by the author, and it is the only way a work reaches the public
@@ -114,7 +161,7 @@ func classifyUnpublishable(ctx context.Context, id string) error {
 
 // PublishedWork describes a work's publication state, for a surface that shows it.
 type PublishedWork struct {
-	// Published is whether the work is on the public site.
+	// Published is whether the work has a publication instant.
 	Published bool
 
 	// PublishedAt is when it was published, or nil while it is a draft.

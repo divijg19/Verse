@@ -44,15 +44,9 @@ func PublishPoemHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// The publication has happened. The public site is a separate artifact built from a separate
-	// store, and putting it there is a separate act -- so it is requested here and its failure is
-	// logged rather than answered.
-	//
-	// The failure is not the author's mistake and must not look like one. The work is published
-	// either way; what failed is the step that tells the world about it, and the scheduled deploy
-	// will do that within fifteen minutes whether this request succeeds or not. So the author is
-	// told the truth -- "Published" -- and the log says what did not happen.
-	requestPublicSite(r.Context())
+	// The database change is committed. A failed artifact write leaves the reader site on its
+	// previous export; a successful write can still be picked up if the dispatch fails.
+	artifactErr := requestPublicSite(r.Context())
 
 	state, err := services.PublicationState(r.Context(), id)
 	if err != nil {
@@ -69,36 +63,28 @@ func PublishPoemHandler(w http.ResponseWriter, r *http.Request) {
 	view := toPoemView(poem)
 	view.Published = state.Published
 	view.PublishedAt = state.PublishedAt
+	view.PublicArtifactFailed = artifactErr != nil
 
 	renderSurface(w, r, "library", templ.PoemViewContent(r.Context(), view))
 }
 
-// requestPublicSite asks for the public site to be rebuilt from the published set.
-//
-// It is deliberately not able to fail the request. The work is already published -- the author's
-// decision has been recorded and is not in doubt -- and the site is a derived artifact that the
-// scheduled deploy rebuilds whether or not this succeeds. A failure here is a delay, not a
-// mistake, and answering the author with an error page for a delay would be a lie.
-//
-// A deployment that has not been configured is not a failure either. The authoring service works
-// without one, and the site is then published by hand or by the schedule.
-func requestPublicSite(ctx context.Context) {
+// requestPublicSite reports whether the artifact was written, not whether deployment has finished.
+func requestPublicSite(ctx context.Context) error {
 	cfg, err := push.ConfigFromEnv(push.WriteTokenVar)
+	if err == nil {
+		err = cfg.Configured()
+	}
+	if err == nil {
+		writeCtx, cancel := context.WithTimeout(ctx, push.Timeout)
+		defer cancel()
+		err = push.PublishSite(writeCtx, cfg)
+	}
 	if err != nil {
-		log.Printf("the public site was not asked for: %v", err)
-		return
+		log.Printf("the public artifact could not be updated: %v", err)
+		return err
 	}
-	if err := cfg.Configured(); err != nil {
-		log.Printf("the public site was not asked for: %v", err)
-		return
-	}
-
-	if err := push.PublishSite(ctx, cfg); err != nil {
-		log.Printf("the public site was not asked for: %v", err)
-		return
-	}
-
-	log.Printf("the public site was asked for")
+	log.Print("the public artifact was updated")
+	return nil
 }
 
 // requirePublishFlag reads the publish flag from the form.

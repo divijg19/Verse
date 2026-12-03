@@ -179,16 +179,22 @@ func DeletePoemHandler(w http.ResponseWriter, r *http.Request) {
 
 	// A false success on a destructive action is worse than an error, so a nonexistent id is a 404.
 	// It was previously a success, because the affected-row count was discarded.
-	if err := services.SoftDeletePoem(r.Context(), id); err != nil {
+	wasPublished, err := services.RecyclePoem(r.Context(), id)
+	if err != nil {
 		writeMissingWork(w, r, id, "failed to delete poem", fmt.Errorf("soft delete poem: %w", err))
 		return
 	}
 
+	location := "/library"
+	if wasPublished && requestPublicSite(r.Context()) != nil {
+		location += "?recycle=withdrawal-unconfirmed"
+	}
+
 	if isHXRequest(r) {
-		w.Header().Set("HX-Redirect", "/library")
+		w.Header().Set("HX-Redirect", location)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 
-	http.Redirect(w, r, "/library", http.StatusSeeOther)
+	http.Redirect(w, r, location, http.StatusSeeOther)
 }

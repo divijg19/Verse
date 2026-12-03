@@ -1145,6 +1145,17 @@ A work in the recycle bin cannot be published. The publisher's filter excludes i
 would set a state the site would never show and the author would never be able to undo; the action
 refuses and says why.
 
+Recycling a published work withdraws it in the same database operation and refreshes the public
+artifact. Recycling a draft does not write an artifact. Restoring a recycled work from Recycle or
+History brings it back as a draft, including older recycled works that still carried a publication
+instant. Publish again explicitly to return the work to the reader site.
+
+If the artifact write fails, the work stays withdrawn in the library, but the reader site may
+still serve the previous copy. Run `go run ./cmd/verse-publish` in the authoring environment to
+retry. That also reconciles any stale public copies of works recycled before this behavior was
+introduced. A missed dispatch after a successful write is different: the next scheduled run can
+deploy the stored artifact. The schedule cannot rebuild a missing update from the database.
+
 ### The TypeScript build
 
 The browser code is TypeScript, compiled by Bun and committed. The compiled files are in the

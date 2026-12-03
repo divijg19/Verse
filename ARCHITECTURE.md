@@ -312,7 +312,8 @@ writes it out and stores it, and the deployment environment reads it and builds 
 what keeps the database credential out of the build environment.
 
 **The publication boundary is a rule, not a role.** Publication writes `published_at` from the
-serving credential in exactly two statements, both in `internal/services/publication.go`. There is
+serving credential only in `internal/services/publication.go`. Recycling withdraws the work
+atomically; a restore from Recycle or History returns it as a draft. There is
 no second pool or dedicated writer role. A repository-wide source guard fails on any writer outside
 this service, with the locally gated seed as the sole named exception, and the review rule in
 `SECURITY.md` treats a new writer or credential as a publication-boundary change. R24 records the

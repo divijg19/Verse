@@ -42,7 +42,7 @@ func TestPublishedAtWriteAnywhereSpellings(t *testing.T) {
 // publicationWriters names the only files allowed to write the column. The seed is a local operator
 // tool behind RequireLocalDSN, not a path the serving process can reach.
 var publicationWriters = map[string]int{
-	"internal/services/publication.go": 2,
+	"internal/services/publication.go": 5,
 	"internal/seed/seed.go":            1,
 }
 

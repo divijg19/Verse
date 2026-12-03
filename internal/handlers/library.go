@@ -23,7 +23,8 @@ func LibraryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	renderSurface(w, r, "library", templ.Library(query, groups))
+	withdrawalUnconfirmed := r.URL.Query().Get("recycle") == "withdrawal-unconfirmed"
+	renderSurface(w, r, "library", templ.Library(query, groups, withdrawalUnconfirmed))
 }
 
 // PoemsHandler renders grouped poem rows for dynamic HTMX search updates.

@@ -39,7 +39,7 @@ func RestoreDeletedPoemHandler(w http.ResponseWriter, r *http.Request) {
 	// Re-render the recycle rather than redirecting to the library: seeing the entry disappear is
 	// the confirmation, and the restored work's history is one click away if the wrong thing came
 	// back.
-	trash, err := buildPoemTrash(r, "Restored to your library.")
+	trash, err := buildPoemTrash(r, "Restored to your library as a draft.")
 	if err != nil {
 		writeTrashError(w, r, err)
 		return

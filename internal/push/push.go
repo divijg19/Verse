@@ -486,12 +486,8 @@ func Publish(ctx context.Context, cfg Config, artifact Artifact) error {
 // canceled when the request that started this ends -- which would cancel the deploy in the
 // moment the author sees their work published.
 func PublishSite(ctx context.Context, cfg Config) error {
-	artifact, err := BuildArtifact(ctx)
+	digest, err := storeCurrentPublishedSet(ctx, cfg)
 	if err != nil {
-		return err
-	}
-
-	if err := cfg.Write(ctx, artifact.Body); err != nil {
 		return err
 	}
 
@@ -499,15 +495,33 @@ func PublishSite(ctx context.Context, cfg Config) error {
 		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), Timeout)
 		defer cancel()
 
-		if err := cfg.Deploy(detached, artifact.Digest); err != nil {
+		if err := cfg.Deploy(detached, digest); err != nil {
 			// The artifact is stored, so the scheduled deploy will pick it up. Saying so is
 			// the difference between a known delay and an unexplained one.
-			log.Printf("the public site was not asked for immediately; the scheduled deploy will "+
-				"publish it within fifteen minutes: %v", err)
+			log.Printf("the public artifact was stored, but immediate deployment could not be requested; "+
+				"the next scheduled run can deploy it: %v", err)
 		}
 	}()
 
 	return nil
+}
+
+// Serialize the authoring process's snapshot reads and writes together. An older export already
+// in flight must finish before a later withdrawal can replace it. Dispatch remains outside the lock.
+var artifactWriteSlot = make(chan struct{}, 1)
+
+func storeCurrentPublishedSet(ctx context.Context, cfg Config) (string, error) {
+	select {
+	case artifactWriteSlot <- struct{}{}:
+		defer func() { <-artifactWriteSlot }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	artifact, err := BuildArtifact(ctx)
+	if err != nil {
+		return "", err
+	}
+	return artifact.Digest, cfg.Write(ctx, artifact.Body)
 }
 
 // Timeout bounds the background deploy request.

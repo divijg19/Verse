@@ -33,7 +33,7 @@ func TestAttributeValuesAreEscaped(t *testing.T) {
 	for _, hostile := range hostileInputs {
 		t.Run(shortLabel(hostile), func(t *testing.T) {
 			var buf bytes.Buffer
-			if err := views.Library(hostile, nil).Render(context.Background(), &buf); err != nil {
+			if err := views.Library(hostile, nil, false).Render(context.Background(), &buf); err != nil {
 				t.Fatalf("render library: %v", err)
 			}
 			body := buf.String()

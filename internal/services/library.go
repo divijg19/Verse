@@ -335,29 +335,6 @@ func CountDeletedPoems(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// RestorePoem clears deleted_at, returning a soft-deleted work to the library.
-//
-// Reports ErrNotFound for a poem that is not soft-deleted, mirroring SoftDeletePoem's treatment of
-// an already-deleted row. That is what makes a repeated restore visible as a miss rather than
-// looking like a fresh success, and it is the same reason a restore of an active poem cannot
-// silently rewrite anything.
-func RestorePoem(ctx context.Context, id string) error {
-	if err := database.Require(); err != nil {
-		return err
-	}
-
-	tag, err := database.Pool.Exec(ctx,
-		`UPDATE poems SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL`, id)
-	if err != nil {
-		return err
-	}
-
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
 // ListPoemVersions returns a poem's superseded revisions, newest first.
 //
 // Deleted poems are included: their history is exactly what someone restoring an accidentally
@@ -447,26 +424,11 @@ func RestorePoemVersion(ctx context.Context, poemID, versionID string) error {
 
 	return replaceContent(ctx, poemID, version.Content,
 		`WHERE id = $1 FOR UPDATE`,
-		`UPDATE poems SET content = $1, deleted_at = NULL WHERE id = $2`)
+		restorePoemVersionSQL)
 }
 
-// SoftDeletePoem marks an active poem as deleted by setting deleted_at.
-//
-// Already-deleted rows report ErrNotFound rather than succeeding silently, so a repeated delete is
-// visible to the caller instead of looking like a fresh success.
+// SoftDeletePoem recycles a work for callers that do not need its previous publication state.
 func SoftDeletePoem(ctx context.Context, id string) error {
-	if err := database.Require(); err != nil {
-		return err
-	}
-
-	tag, err := database.Pool.Exec(ctx,
-		`UPDATE poems SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL`, id)
-	if err != nil {
-		return err
-	}
-
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
+	_, err := RecyclePoem(ctx, id)
+	return err
 }

@@ -101,7 +101,7 @@ run` does not enforce the formatters section, so the formatting gate is load-bea
 
 Publication is a deliberate act by the author, not a side effect of editing a work. The boundary is
 enforced in code, not by a narrower database credential: `internal/services/publication.go` has the
-only two application writes to `poems.published_at`, with the locally gated seed as the sole named
+only application writes to `poems.published_at`, with the locally gated seed as the sole named
 exception. `tests/database_guard_test.go` fails on any other writer, and a second guard refuses to
 reintroduce a dedicated publication credential.
 
