@@ -27,8 +27,7 @@ templ PublicLayout(site PublicSite, page PublicPage, title string, description s
 			<meta name="robots" content="noindex"/>
 			<title>{ title }</title>
 			<meta name="description" content={ description }/>
-			<!-- The digest of the published set this site was built from. It is what a build reads
-			     to learn whether anything a reader can see has changed since the last deploy. -->
+			<!-- The digest identifies the published set, independently of the site's build marker. -->
 			<meta name="verse-digest" content={ site.Digest }/>
 			<link rel="stylesheet" href={ site.AssetPath }/>
 			<link rel="alternate" type="application/rss+xml" title={ site.Title } href="/feed.xml"/>

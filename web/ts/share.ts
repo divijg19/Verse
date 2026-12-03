@@ -1,14 +1,7 @@
 // The author's Share actions.
 //
-// The Share screen has a work picker, copy actions and link-management actions. Copy Text and Card
-// Export use the shared module, so they mean the same thing here as on the reader's site. Copy
-// Link is disabled for a draft, because there is no reader address to hand out. Private Link is a
-// short-lived capability; the guest session is exchanged through the /s/{token} route. Public Link
-// is permanent until revoked, with New, Rotate and Revoke as explicit repairs.
-//
-// Work bodies and public suggestions are not in this page's markup. The selected-work endpoint is
-// fetched on every picker change and link mutation and stays small; the suggestions endpoint is
-// fetched only when the overlay opens, and reports failure explicitly rather than looking empty.
+// The picker knows only whether each kind of link has been issued. The first Copy action issues
+// the link; later clicks open a manager. Rows and suggestion pages are read only when needed.
 
 import { copyText, savePNG, type ShareWork } from "./share_card";
 import { lockBodyScroll, unlockBodyScroll } from "./scroll_lock";
@@ -42,14 +35,15 @@ function stateLabel(state: LinkState): string {
 function rowControls(
   state: LinkState,
   kind: "private" | "public",
+  published = true,
 ): { copy: boolean; fresh: boolean; rotate: boolean; revoke: boolean } {
   const ended = isEnded(state);
   return {
-    copy: state === "active",
+    copy: published && state === "active",
     fresh: kind === "private" && !ended,
     // A revoked public row needs Rotate: it is the only repair path after the primary action 409s.
-    rotate: kind === "public" && state !== "unpublished",
-    revoke: !ended && state !== "unpublished",
+    rotate: kind === "public" && published && state !== "unpublished",
+    revoke: !ended,
   };
 }
 
@@ -70,14 +64,16 @@ interface PublicLinkView {
   id: string;
   poemID: string;
   createdAt: string;
-  submissionCount: number;
+  submissionCount: number | null;
   state: LinkState;
   copyable: boolean;
   /** Present only when the server can supply a working capability URL. */
   url: string;
 }
 
-/** One read-only public suggestion, newest first, bounded by shareSubmissionLimit. */
+type LinkKind = "private" | "public";
+
+/** One read-only public suggestion. */
 interface PublicSubmission {
   id: string;
   linkID: string;
@@ -94,8 +90,8 @@ interface ShareWorkResponse {
   published: string;
   isPublished: boolean;
   publicAddressConfigured: boolean;
-  links: PrivateLinkView[];
-  publicLinks: PublicLinkView[];
+  links: PrivateLinkView[] | null;
+  publicLinks: PublicLinkView[] | null;
 }
 
 /** The overlay's own payload, including an explicit flag so a failed read is never called empty. */
@@ -103,26 +99,28 @@ interface ShareSubmissionsResponse {
   submissions: PublicSubmission[];
   total: number;
   unavailable: boolean;
+  nextBefore: string;
 }
 
-/** The opener that should receive focus again when the overlay closes. */
-let suggestionsOpener: HTMLButtonElement | null = null;
+interface Manager {
+  dialog: HTMLDialogElement;
+  opener: HTMLButtonElement;
+  kind: LinkKind;
+  workID: string;
+  reads: AbortController;
+  pages: string[];
+  nextBefore: string;
+  suggestionsLoading: boolean;
+}
 
-/** The counted body lock is module state because an HTMX swap can remove the dialog before close. */
-let suggestionsLocked = false;
+let activeManager: Manager | null = null;
+// Writes can finish after a dialog closes. Keep them single-flight across close/reopen or a swap.
+const pending = new Set<string>();
+const wiredPickers = new WeakSet<HTMLSelectElement>();
 
-/** One fetch per open: a double click must not issue a second large request or steal the opener. */
-let suggestionsLoading = false;
-
-/**
- * The Share surface can arrive two ways: as a full page load, or as an HTMX swap into #screen.
- * The vendored htmx re-inserts script tags from swapped markup, so this module is loaded from the
- * layout and re-initialized after each swap rather than relying on a script in the fragment.
- *
- * The controls are queried inside the handlers rather than once at module load. At module load the
- * Share page may not exist at all -- the reader can start on any surface -- so a captured element
- * would stay null forever and the actions would never be wired.
- */
+function mutationKey(kind: LinkKind, id: string): string {
+  return `${kind}:${id}`;
+}
 
 /** Finds the picker in the current document. */
 function picker(): HTMLSelectElement | null {
@@ -151,11 +149,19 @@ function csrf(): string {
 }
 
 /** Reads the selected work from the endpoint. */
-async function selectedWork(id: string): Promise<ShareWorkResponse | null> {
+async function selectedWork(
+  id: string,
+  view: LinkKind | "copy",
+  signal?: AbortSignal,
+): Promise<ShareWorkResponse | null> {
   try {
-    const response = await fetch(`/share/work/${encodeURIComponent(id)}`, {
-      headers: { accept: "application/json" },
-    });
+    const response = await fetch(
+      `/share/work/${encodeURIComponent(id)}?view=${view}`,
+      {
+        headers: { accept: "application/json" },
+        signal,
+      },
+    );
     if (!response.ok) {
       return null;
     }
@@ -168,12 +174,16 @@ async function selectedWork(id: string): Promise<ShareWorkResponse | null> {
 /** Reads one work's suggestions only when the overlay is opened. */
 async function fetchSubmissions(
   id: string,
+  before: string,
+  signal: AbortSignal,
 ): Promise<ShareSubmissionsResponse | null> {
   try {
-    const response = await fetch(
-      `/share/work/${encodeURIComponent(id)}/submissions`,
-      { headers: { accept: "application/json" } },
-    );
+    const path = `/share/work/${encodeURIComponent(id)}/submissions`;
+    const query = before ? `?before=${encodeURIComponent(before)}` : "";
+    const response = await fetch(path + query, {
+      headers: { accept: "application/json" },
+      signal,
+    });
     if (!response.ok) {
       return null;
     }
@@ -183,21 +193,51 @@ async function fetchSubmissions(
   }
 }
 
-/** Posts a form to one of the CSRF-protected share endpoints. */
+type LinkMutation = { ok: true; url: string } | { ok: false; status: number };
+
+/** Only a matching JSON receipt confirms a write. A redirect to login is not a write. */
 async function postForm(
   path: string,
   fields: Record<string, string>,
-): Promise<Response | null> {
-  const body = new FormData();
+  revoking = false,
+): Promise<LinkMutation> {
+  const body = new URLSearchParams();
   body.set("csrf", csrf());
   for (const [key, value] of Object.entries(fields)) {
     body.set(key, value);
   }
   try {
-    return await fetch(path, { method: "POST", body });
+    const response = await fetch(path, {
+      method: "POST",
+      body,
+      redirect: "manual",
+      headers: { accept: "application/json" },
+    });
+    if (response.type === "opaqueredirect") return { ok: false, status: 401 };
+    if (!response.ok) return { ok: false, status: response.status };
+    if (
+      response.headers.get("content-type")?.split(";")[0] === "application/json"
+    ) {
+      const receipt = (await response.json()) as {
+        revoked?: unknown;
+        id?: unknown;
+        url?: unknown;
+      } | null;
+      if (revoking && receipt?.revoked === true) return { ok: true, url: "" };
+      if (
+        !revoking &&
+        typeof receipt?.id === "string" &&
+        receipt.id &&
+        typeof receipt.url === "string" &&
+        receipt.url
+      ) {
+        return { ok: true, url: receipt.url };
+      }
+    }
   } catch {
-    return null;
+    // A lost or unreadable response does not confirm what happened.
   }
+  return { ok: false, status: 0 };
 }
 
 // Copy URLs come from the Share payload, not from a page-session cache. The server derives each
@@ -287,43 +327,51 @@ function formatUTC(raw: string): string {
   return `${month} ${date.getUTCDate()}, ${date.getUTCFullYear()} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
 }
 
-/** The suggestions dialog, found at use time because an HTMX swap replaces the surface. */
-function suggestionsDialog(): HTMLDialogElement | null {
-  return document.querySelector<HTMLDialogElement>(
-    "[data-suggestions-overlay]",
+function isCurrent(manager: Manager): boolean {
+  return (
+    activeManager === manager &&
+    manager.dialog.open &&
+    manager.dialog.isConnected &&
+    picker()?.value === manager.workID
   );
 }
 
-/** Closes the overlay if it is open. Every lifecycle path goes through the dialog's close event. */
-function closeSuggestions(): void {
-  const dialog = suggestionsDialog();
-  if (dialog?.open) {
-    dialog.close();
+function finishManager(manager: Manager): void {
+  if (activeManager !== manager) return;
+  activeManager = null;
+  manager.reads.abort();
+  unlockBodyScroll();
+  if (manager.opener.isConnected && !manager.opener.disabled) {
+    manager.opener.focus();
   }
+}
+
+function closeManager(manager: Manager): void {
+  manager.dialog.close();
+  finishManager(manager);
 }
 
 /** Draws one bubble per submission. Bubbles are read-only text, never parsed HTML. */
 function renderSuggestions(
-  submissions: PublicSubmission[],
-  total: number,
-  unavailable: boolean,
+  manager: Manager,
+  data: ShareSubmissionsResponse,
 ): void {
-  const list = document.querySelector<HTMLElement>("[data-suggestions-list]");
-  const status = document.querySelector<HTMLElement>(
+  const list = manager.dialog.querySelector<HTMLElement>(
+    "[data-suggestions-list]",
+  );
+  const status = manager.dialog.querySelector<HTMLElement>(
     "[data-suggestions-status]",
   );
   if (!list || !status) {
     return;
   }
+  const { submissions, total, unavailable } = data;
   list.replaceChildren();
+  list.scrollTop = 0;
   if (submissions.length === 0) {
     const empty = document.createElement("p");
     empty.className = "verse-suggestions-empty";
-    // The endpoint says explicitly when a read failed; a total is not enough because the count
-    // read can fail in the same incident.
-    empty.textContent = unavailable
-      ? "Suggestions are temporarily unavailable."
-      : "No suggestions for this work yet.";
+    empty.textContent = "No suggestions for this work yet.";
     list.appendChild(empty);
     status.textContent = "";
     return;
@@ -346,108 +394,65 @@ function renderSuggestions(
     status.textContent =
       "Suggestions are temporarily unavailable; showing what could be read.";
   } else if (total > submissions.length) {
-    status.textContent = `Showing the ${submissions.length} most recent of ${total} suggestions.`;
+    status.textContent = `${total} suggestions · Page ${manager.pages.length + 1}`;
   } else {
     status.textContent = "";
   }
 }
 
-/** Wires the dialog's close and backdrop paths once per mounted surface. */
-function wireSuggestions(): void {
-  const dialog = suggestionsDialog();
-  if (!dialog || dialog.dataset.suggestionsWired === "true") {
-    return;
-  }
-  // A swap replaces an open dialog, so its close event never fires on this new element. Release
-  // the lock here instead of leaving the page unscrollable.
-  if (suggestionsLocked && !dialog.open) {
-    unlockBodyScroll();
-    suggestionsLocked = false;
-  }
-  dialog.dataset.suggestionsWired = "true";
-  dialog.addEventListener("close", () => {
-    if (suggestionsLocked) {
-      unlockBodyScroll();
-      suggestionsLocked = false;
-    }
-    const opener = suggestionsOpener;
-    suggestionsOpener = null;
-    if (opener?.isConnected) {
-      opener.focus();
-    }
-  });
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) {
-      dialog.close();
-    }
-  });
+function syncSuggestionButtons(manager: Manager): void {
+  const { dialog, pages, nextBefore, suggestionsLoading } = manager;
+  const newer = dialog.querySelector<HTMLButtonElement>(
+    "[data-suggestions-newer]",
+  );
+  const older = dialog.querySelector<HTMLButtonElement>(
+    "[data-suggestions-older]",
+  );
+  if (newer) newer.disabled = suggestionsLoading || pages.length === 0;
+  if (older) older.disabled = suggestionsLoading || !nextBefore;
 }
 
-/** Fetches fresh suggestions on open so a withdrawn work or revoked link cannot show cached text. */
-async function openSuggestions(opener: HTMLButtonElement): Promise<void> {
-  if (suggestionsLoading) {
-    return;
-  }
-  const dialog = suggestionsDialog();
-  if (!dialog || dialog.open) {
-    return;
-  }
-  const workID = picker()?.value ?? "";
-  if (!workID) {
-    return;
-  }
-  suggestionsOpener = opener;
-  suggestionsLoading = true;
-  const data = await fetchSubmissions(workID);
-  suggestionsLoading = false;
-  // An HTMX swap during the request replaces the dialog. Never show another work's text in a
-  // detached element, and never clear an opener that a later open already claimed.
-  const current = suggestionsDialog();
-  if (
-    (picker()?.value ?? "") !== workID ||
-    !current ||
-    current !== dialog ||
-    !current.isConnected ||
-    current.open
-  ) {
-    if (suggestionsOpener === opener) {
-      suggestionsOpener = null;
-    }
-    return;
-  }
-  renderSuggestions(
-    data?.submissions ?? [],
-    data?.total ?? 0,
-    !data || data.unavailable,
+async function loadSuggestions(
+  manager: Manager,
+  pages: string[],
+  pagingButton?: HTMLButtonElement,
+): Promise<void> {
+  if (manager.suggestionsLoading) return;
+  manager.suggestionsLoading = true;
+  syncSuggestionButtons(manager);
+  const status = manager.dialog.querySelector("[data-suggestions-status]");
+  if (status) status.textContent = "Loading suggestions…";
+  const data = await fetchSubmissions(
+    manager.workID,
+    pages[pages.length - 1] ?? "",
+    manager.reads.signal,
   );
-  current.showModal();
-  lockBodyScroll();
-  suggestionsLocked = true;
-  requestAnimationFrame(() => {
-    current
-      .querySelector<HTMLButtonElement>("[data-suggestions-close]")
+  if (!isCurrent(manager)) return;
+  manager.suggestionsLoading = false;
+  if (!data || (data.unavailable && data.submissions.length === 0)) {
+    if (status) status.textContent = "Suggestions are temporarily unavailable.";
+  } else {
+    manager.pages = pages;
+    manager.nextBefore = data.nextBefore;
+    renderSuggestions(manager, data);
+  }
+  syncSuggestionButtons(manager);
+  // Disabling the active paging button can drop focus to the body. Leave focus alone if the
+  // author moved elsewhere while the page loaded.
+  if (
+    pagingButton &&
+    (document.activeElement === document.body ||
+      document.activeElement === pagingButton ||
+      document.activeElement === manager.dialog)
+  ) {
+    manager.dialog
+      .querySelector<HTMLElement>("[data-suggestions-list]")
       ?.focus();
-  });
+  }
 }
 
 /** Draws the selected work's private links. Elements are built, never parsed from HTML. */
-function renderLinks(links: PrivateLinkView[]): void {
-  const section = document.querySelector<HTMLElement>("[data-links]");
-  const list = document.querySelector<HTMLElement>("[data-private-link-list]");
-  if (!section || !list) {
-    return;
-  }
-  section.hidden = false;
-  list.replaceChildren();
-
-  if (links.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "verse-share-links-empty";
-    empty.textContent = "No private links for this work.";
-    list.appendChild(empty);
-    return;
-  }
-
+function renderLinks(list: HTMLElement, links: PrivateLinkView[]): void {
   // Stable sort preserves the service's newest-first order inside each group.
   const ordered = [...links].sort(
     (a, b) => Number(isEnded(a.state)) - Number(isEnded(b.state)),
@@ -486,23 +491,12 @@ function renderLinks(links: PrivateLinkView[]): void {
 }
 
 /** Draws the author's public submission links. */
-function renderPublicLinks(links: PublicLinkView[]): void {
-  const section = document.querySelector<HTMLElement>("[data-links]");
-  const list = document.querySelector<HTMLElement>("[data-public-link-list]");
-  if (!section || !list) return;
-  section.hidden = false;
-  list.replaceChildren();
-  if (links.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "verse-share-links-empty";
-    empty.textContent = "No public links for this work.";
-    list.appendChild(empty);
-    return;
-  }
-  const ordered = [...links].sort(
-    (a, b) => Number(isEnded(a.state)) - Number(isEnded(b.state)),
-  );
-  for (const link of ordered) {
+function renderPublicLinks(
+  list: HTMLElement,
+  links: PublicLinkView[],
+  published: boolean,
+): void {
+  for (const link of links) {
     const row = document.createElement("div");
     row.className = isEnded(link.state)
       ? "verse-share-link-row verse-share-link-row-ended"
@@ -510,314 +504,416 @@ function renderPublicLinks(links: PublicLinkView[]): void {
     const details = document.createElement("div");
     const summary = document.createElement("p");
     const count =
-      link.submissionCount > 0
-        ? ` · ${link.submissionCount} submission${link.submissionCount === 1 ? "" : "s"}`
-        : "";
+      link.submissionCount === null
+        ? " · Submission count unavailable"
+        : link.submissionCount > 0
+          ? ` · ${link.submissionCount} submission${link.submissionCount === 1 ? "" : "s"}`
+          : "";
     summary.textContent = `Public · ${stateLabel(link.state)}${count}`;
     const times = document.createElement("small");
     times.textContent = `Created ${formatTime(link.createdAt)}`;
     details.append(summary, times);
-    const open = document.createElement("button");
-    open.type = "button";
-    open.className = "verse-share-link-open";
-    // The overlay shows the newest public submissions for the whole work, bounded to the most
-    // recent ones, so the accessible name must be work-wide without promising completeness.
-    open.dataset.suggestionsOpen = "";
-    open.textContent = "View suggestions";
-    open.setAttribute("aria-label", "View recent suggestions for this work");
     row.append(
       details,
       linkButtons(
         link.id,
         "data-public-copy",
         "data-public-revoke",
-        rowControls(link.state, "public"),
+        rowControls(link.state, "public", published),
         link.url ?? "",
         null,
         "data-public-rotate",
       ),
-      open,
     );
     list.appendChild(row);
   }
 }
 
-/** Refreshes the link list for the work currently selected. */
-async function refreshLinks(id: string): Promise<void> {
-  // Rows are rebuilt here, so the opener the dialog would restore focus to is about to disappear.
-  closeSuggestions();
-  const data = await selectedWork(id);
-  if (!data) {
-    // A work can be deleted while its Share screen is open. Clear the stale rows rather than
-    // leaving capabilities on screen for a work the server no longer serves.
-    for (const selector of [
-      "[data-private-link-list]",
-      "[data-public-link-list]",
-    ]) {
-      const list = document.querySelector<HTMLElement>(selector);
-      if (!list) continue;
-      list.replaceChildren();
-      const empty = document.createElement("p");
-      empty.className = "verse-share-links-empty";
-      empty.textContent = "This work is no longer available.";
-      list.appendChild(empty);
-    }
-    report("This work is no longer available.");
-    return;
-  }
-  renderLinks(data.links ?? []);
-  renderPublicLinks(data.publicLinks ?? []);
+function managerStatus(manager: Manager, message: string): void {
+  const status = manager.dialog.querySelector("[data-manager-status]");
+  if (status) status.textContent = message;
 }
 
-/** Enables or disables the two actions that depend on publication and reader-origin config. */
-function syncLinkButton(select: HTMLSelectElement): void {
-  const option = select.selectedOptions[0];
-  const published = option?.getAttribute("data-published") === "true";
-  const configured =
-    document
-      .querySelector<HTMLElement>("[data-public-address-configured]")
-      ?.getAttribute("data-public-address-configured") === "true";
-
-  for (const button of document.querySelectorAll<HTMLButtonElement>(
-    'button[data-share-action="link"], button[data-share-action="public"]',
-  )) {
-    const action = button.getAttribute("data-share-action");
-    button.disabled = !published || (action === "link" && !configured);
-    button.title = !published
-      ? "Publish this work first"
-      : action === "link" && !configured
-        ? "Set PUBLIC_BASE_URL to the reader origin"
-        : "";
-  }
-
-  // The hint explains both disabled reasons, so a published work with no reader origin is not left
-  // with a dead button and no explanation.
-  const hint = document.querySelector<HTMLElement>(".verse-share-link-hint");
-  if (hint) {
-    hint.hidden = published && configured;
-  }
-
-  const status = statusLine();
-  if (status) {
-    status.textContent = "";
-  }
+function linkFlag(kind: LinkKind): "privateLink" | "publicLink" {
+  return kind === "private" ? "privateLink" : "publicLink";
 }
 
-/** Wires the picker, link actions and suggestion overlay for the current Share surface. */
-function init(): void {
+function canManage(option: HTMLOptionElement, kind: LinkKind): boolean {
+  // An unavailable presence read must not be mistaken for permission to create a first link.
+  return option.dataset[linkFlag(kind)] !== "false";
+}
+
+function updateOption(
+  id: string,
+  kind: LinkKind,
+  exists: boolean,
+  published?: boolean,
+): void {
   const select = picker();
-  if (!select || select.dataset.shareWired === "true") {
-    return;
-  }
-  select.dataset.shareWired = "true";
-  wireSuggestions();
+  const option =
+    select && Array.from(select.options).find((item) => item.value === id);
+  if (!select || !option) return;
+  option.dataset[linkFlag(kind)] = String(exists);
+  if (published !== undefined) option.dataset.published = String(published);
+  if (select.value === id) syncActions(select);
+}
 
-  select.addEventListener("change", () => {
-    syncLinkButton(select);
-    if (select.value) {
-      void refreshLinks(select.value);
+async function refreshManager(manager: Manager, message = ""): Promise<void> {
+  const { dialog, kind, workID } = manager;
+  const list = dialog.querySelector<HTMLElement>(`[data-${kind}-link-list]`);
+  const create = dialog.querySelector<HTMLButtonElement>("[data-link-create]");
+  if (!list || !create) return;
+  const data = await selectedWork(workID, kind, manager.reads.signal);
+  if (!isCurrent(manager)) return;
+  const returnFocus =
+    document.activeElement === document.body ||
+    list.contains(document.activeElement);
+  list.replaceChildren();
+  create.disabled = true;
+  if (kind === "public") create.hidden = true;
+  const links = kind === "private" ? data?.links : data?.publicLinks;
+  if (!data || !links) {
+    list.textContent = "Link information is temporarily unavailable.";
+    managerStatus(manager, message);
+  } else {
+    updateOption(workID, kind, links.length > 0, data.isPublished);
+    if (kind === "private" && data.links) {
+      renderLinks(list, data.links);
+      if (!links.length) list.textContent = "No private links for this work.";
+      create.disabled = false;
+    }
+    if (kind === "public" && data.publicLinks) {
+      renderPublicLinks(list, data.publicLinks, data.isPublished);
+      if (!links.length) list.textContent = "No public link for this work.";
+      create.hidden = links.length > 0 || !data.isPublished;
+      create.disabled = create.hidden;
+    }
+    const publicationNote =
+      kind === "public" && !data.isPublished
+        ? "Publish this work to use its public submission link."
+        : "";
+    managerStatus(
+      manager,
+      [message, publicationNote].filter(Boolean).join(" "),
+    );
+  }
+  if (returnFocus)
+    dialog.querySelector<HTMLButtonElement>("[data-manager-close]")?.focus();
+}
+
+function openManager(
+  kind: LinkKind,
+  option: HTMLOptionElement,
+  opener: HTMLButtonElement,
+): void {
+  if (activeManager?.dialog.open) return;
+  if (activeManager) finishManager(activeManager);
+  const dialog = document.querySelector<HTMLDialogElement>(
+    `[data-link-manager="${kind}"]`,
+  );
+  if (!dialog) return;
+  const manager: Manager = {
+    dialog,
+    opener,
+    kind,
+    workID: option.value,
+    reads: new AbortController(),
+    pages: [],
+    nextBefore: "",
+    suggestionsLoading: false,
+  };
+  const work = dialog.querySelector("[data-manager-work]");
+  if (work) work.textContent = option.text;
+  const list = dialog.querySelector(`[data-${kind}-link-list]`);
+  if (list) list.textContent = "Loading links…";
+  const create = dialog.querySelector<HTMLButtonElement>("[data-link-create]");
+  if (create) {
+    create.disabled = true;
+    create.hidden = kind === "public";
+  }
+  dialog.querySelector("[data-suggestions-list]")?.replaceChildren();
+  managerStatus(manager, "");
+  dialog.showModal();
+  activeManager = manager;
+  lockBodyScroll();
+  dialog.querySelector<HTMLButtonElement>("[data-manager-close]")?.focus();
+  void refreshManager(manager);
+  if (kind === "public") void loadSuggestions(manager, []);
+}
+
+async function mutateLink(
+  manager: Manager,
+  button: HTMLButtonElement,
+): Promise<void> {
+  const { dialog, workID, kind } = manager;
+  const key = mutationKey(kind, workID);
+  if (pending.has(key)) return;
+  const controls = button.dataset;
+  const rotate = controls.publicRotate;
+  const revoke = controls.revoke ?? controls.publicRevoke;
+  const create =
+    controls.linkCreate !== undefined || controls.new !== undefined;
+  if (!rotate && !revoke && !create) return;
+
+  const base = kind === "private" ? "/share/link" : "/share/public-link";
+  const path = rotate
+    ? `${base}/rotate`
+    : revoke
+      ? `${base}/revoke`
+      : kind === "private"
+        ? `${base}/new`
+        : base;
+  const link = rotate ?? revoke;
+  const rowButtons = dialog.querySelectorAll<HTMLButtonElement>(
+    "[data-link-create]:enabled, [data-private-link-list] button, [data-public-link-list] button",
+  );
+  pending.add(key);
+  for (const rowButton of rowButtons) rowButton.disabled = true;
+  managerStatus(manager, "Updating link…");
+  try {
+    const response = await postForm(
+      path,
+      link ? { id: workID, link } : { id: workID },
+      Boolean(revoke),
+    );
+    if (response.ok) updateOption(workID, kind, true);
+    if (!isCurrent(manager)) return;
+    if (!response.ok) {
+      const error =
+        response.status === 401
+          ? "Your session has expired. Sign in again to manage links."
+          : response.status === 0
+            ? "Could not confirm the update. Check the link list before trying again."
+            : rotate
+              ? "Could not rotate the link."
+              : revoke
+                ? "Could not revoke the link."
+                : "Could not create the link.";
+      await refreshManager(manager, error);
+      return;
+    }
+    const copied = !revoke && (await copyText(response.url, dialog));
+    if (!isCurrent(manager)) return;
+    const outcome = revoke
+      ? "Link revoked."
+      : rotate
+        ? "Link rotated. The previous URL no longer works."
+        : "Link created.";
+    const clipboard = revoke
+      ? ""
+      : copied
+        ? " URL copied."
+        : " Use Copy to try again.";
+    await refreshManager(manager, outcome + clipboard);
+  } finally {
+    pending.delete(key);
+  }
+}
+
+function wireManager(dialog: HTMLDialogElement): void {
+  dialog.addEventListener("close", () => {
+    const manager = activeManager;
+    if (manager?.dialog === dialog && !dialog.open) finishManager(manager);
+  });
+  dialog.addEventListener("click", async (event) => {
+    const manager = activeManager;
+    if (manager?.dialog !== dialog || !isCurrent(manager)) return;
+    const target = event.target;
+    if (target === dialog) {
+      closeManager(manager);
+    } else if (target instanceof HTMLButtonElement) {
+      if (target.dataset.managerClose !== undefined) {
+        closeManager(manager);
+      } else if (
+        target.dataset.suggestionsOlder !== undefined &&
+        manager.nextBefore
+      ) {
+        await loadSuggestions(
+          manager,
+          [...manager.pages, manager.nextBefore],
+          target,
+        );
+      } else if (
+        target.dataset.suggestionsNewer !== undefined &&
+        manager.pages.length
+      ) {
+        await loadSuggestions(manager, manager.pages.slice(0, -1), target);
+      } else if (target.dataset.copyUrl) {
+        const ok = await copyText(target.dataset.copyUrl, dialog);
+        if (isCurrent(manager))
+          managerStatus(
+            manager,
+            ok ? "Link copied." : "Could not copy the link.",
+          );
+      } else {
+        await mutateLink(manager, target);
+      }
     }
   });
-  syncLinkButton(select);
-  if (select.value) {
-    void refreshLinks(select.value);
-  }
+}
 
-  // Revocation is delegated because the buttons are created after init runs. The marker prevents a
-  // second listener after an HTMX swap, which would revoke the same link twice.
-  if (document.body.dataset.revokeWired !== "true") {
-    document.body.dataset.revokeWired = "true";
-    document.body.addEventListener("click", async (event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLButtonElement)) {
-        return;
-      }
-      if (target.dataset.suggestionsClose !== undefined) {
-        closeSuggestions();
-        return;
-      }
-      if (target.dataset.suggestionsOpen !== undefined) {
-        void openSuggestions(target);
-        return;
-      }
-      const freshID = target.dataset.new;
-      if (freshID) {
-        const current = picker();
-        const workID = current?.value ?? "";
-        const response = await postForm("/share/link/new", { id: workID });
-        if (!response?.ok) {
-          report("Could not create a new private link.");
-          return;
-        }
-        const data = (await response.json()) as { url: string };
-        const ok = await copyText(data.url);
-        report(
-          ok
-            ? "New private link copied."
-            : "New link created, but the clipboard is unavailable.",
-        );
-        await refreshLinks(workID);
-        return;
-      }
-      const rotateID = target.dataset.publicRotate;
-      if (rotateID) {
-        const current = picker();
-        const workID = current?.value ?? "";
-        const response = await postForm("/share/public-link/rotate", {
-          id: workID,
-          link: rotateID,
-        });
-        if (!response?.ok) {
-          report("Could not rotate that public link.");
-          return;
-        }
-        const data = (await response.json()) as { url: string };
-        const ok = await copyText(data.url);
-        report(
-          ok
-            ? "Public link rotated and copied. The previous URL no longer works."
-            : "Public link rotated, but the clipboard is unavailable.",
-        );
-        await refreshLinks(workID);
-        return;
-      }
-      const copyID = target.dataset.copy ?? target.dataset.publicCopy;
-      if (copyID) {
-        const url = target.dataset.copyUrl;
-        if (url) {
-          void copyText(url).then((ok) =>
-            report(
-              ok ? "Link copied." : "Could not copy this browser's clipboard.",
-            ),
-          );
-        }
-        return;
-      }
-      const linkID = target.dataset.revoke;
-      const publicID = target.dataset.publicRevoke;
-      if (!linkID && !publicID) {
-        return;
-      }
-      const current = picker();
-      const workID = current?.value ?? "";
-      const response = await postForm(
-        publicID ? "/share/public-link/revoke" : "/share/link/revoke",
-        { id: workID, link: publicID ?? linkID ?? "" },
-      );
-      if (response?.ok) {
-        report("Link revoked.");
-        await refreshLinks(workID);
-      } else {
-        report("Could not revoke that link.");
-      }
-    });
-  }
-
+function syncActions(select: HTMLSelectElement): void {
+  const option = select.selectedOptions[0];
+  const published = option?.dataset.published === "true";
+  const configured =
+    select.closest<HTMLElement>(".verse-share-panel")?.dataset
+      .publicAddressConfigured === "true";
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     "button[data-share-action]",
   )) {
-    button.addEventListener("click", async () => {
-      const action = button.getAttribute("data-share-action");
-      const id = select.value;
+    const action = button.dataset.shareAction;
+    button.disabled = !select.value;
+    if (action === "link") button.disabled ||= !published || !configured;
+    if (action !== "private" && action !== "public") continue;
+    const manage = Boolean(select.value && option && canManage(option, action));
+    const label = button.querySelector("p");
+    if (label)
+      label.textContent =
+        action === "private"
+          ? manage
+            ? "Manage Private Links"
+            : "Copy Private Link"
+          : manage
+            ? "Manage Public Link"
+            : "Copy Public Link";
+    if (manage) button.setAttribute("aria-haspopup", "dialog");
+    else button.removeAttribute("aria-haspopup");
+    if (action === "public") button.disabled ||= !manage && !published;
+  }
+  const hint = document.querySelector<HTMLElement>(".verse-share-link-hint");
+  if (hint) {
+    hint.hidden = !select.value || (published && configured);
+    hint.textContent = published
+      ? "Set PUBLIC_BASE_URL to copy the reader-page link."
+      : "Publish this work before sharing its reader page or creating a public submission link.";
+  }
+}
 
-      if (!id) {
-        report("Choose a work first.");
-        return;
-      }
-
-      if (action === "public") {
-        const response = await postForm("/share/public-link", { id });
-        if (!response?.ok) {
-          report(
-            response?.status === 409
-              ? "Publish the work first, or use Rotate on an existing public link."
-              : "Could not create a public link.",
-          );
-          return;
-        }
-        const data = (await response.json()) as {
-          id: string;
-          url: string;
-          created: boolean;
-        };
-        const ok = await copyText(data.url);
+async function firstLink(
+  kind: LinkKind,
+  select: HTMLSelectElement,
+  id: string,
+  button: HTMLButtonElement,
+): Promise<void> {
+  const key = mutationKey(kind, id);
+  if (pending.has(key)) return;
+  const stillCurrent = () => select.isConnected && select.value === id;
+  pending.add(key);
+  button.setAttribute("aria-busy", "true");
+  report("Getting link…");
+  try {
+    const path = kind === "private" ? "/share/link" : "/share/public-link";
+    const response = await postForm(path, { id });
+    if (response.ok) {
+      updateOption(id, kind, true);
+      const ok = stillCurrent() && (await copyText(response.url));
+      if (stillCurrent())
         report(
           ok
-            ? data.created
-              ? "Public link created and copied."
-              : "Existing public link copied."
-            : "Could not copy the link.",
+            ? "Link copied."
+            : `Link is ready. Use ${kind === "private" ? "Manage Private Links" : "Manage Public Link"} to copy it.`,
         );
-        await refreshLinks(id);
-        return;
-      }
-
-      if (action === "private") {
-        const response = await postForm("/share/link", { id });
-        if (!response?.ok) {
-          report("Could not create a private link.");
-          return;
-        }
-        const data = (await response.json()) as {
-          id: string;
-          url: string;
-          created: boolean;
-        };
-        const ok = await copyText(data.url);
+      return;
+    }
+    // A stale picker can predate a link created or revoked in another tab.
+    if (response.status === 409 && stillCurrent()) {
+      const data = await selectedWork(id, kind);
+      const links = kind === "private" ? data?.links : data?.publicLinks;
+      if (data && links)
+        updateOption(id, kind, links.length > 0, data.isPublished);
+      if (stillCurrent() && links?.length) {
         report(
-          ok
-            ? data.created
-              ? "Private link created and copied."
-              : "Existing private link copied."
-            : "Could not copy the link.",
-        );
-        await refreshLinks(id);
-        return;
-      }
-
-      const data = await selectedWork(id);
-      if (!data) {
-        report("The work could not be loaded.");
-        return;
-      }
-
-      if (action === "text") {
-        const ok = await copyText(`${data.title}\n\n${data.body}`);
-        report(
-          ok ? "Text copied." : "Could not copy this browser's clipboard.",
+          "A link already exists. Open its manager to see the available actions.",
         );
         return;
       }
+    }
+    if (stillCurrent())
+      report(
+        response.status === 401
+          ? "Your session has expired. Sign in again to get a link."
+          : `Could not confirm a ${kind} link.`,
+      );
+  } finally {
+    pending.delete(key);
+    button.removeAttribute("aria-busy");
+  }
+}
 
-      if (action === "link") {
-        if (!data.isPublished) {
-          report("Publish this work first.");
-          return;
-        }
-        if (!data.address) {
-          report(
-            data.publicAddressConfigured
-              ? "This work has no public address yet."
-              : "Set PUBLIC_BASE_URL to the reader origin to copy a public link.",
-          );
-          return;
-        }
-        const ok = await copyText(data.address);
-        report(
-          ok ? "Address copied." : "Could not copy this browser's clipboard.",
-        );
-        return;
-      }
+async function copyWork(
+  action: string,
+  select: HTMLSelectElement,
+  id: string,
+): Promise<void> {
+  const stillCurrent = () => select.isConnected && select.value === id;
+  const data = await selectedWork(id, "copy");
+  if (!stillCurrent()) return;
+  if (!data) {
+    report("The work could not be loaded.");
+  } else if (action === "card") {
+    const work: ShareWork = {
+      title: data.title,
+      body: data.body,
+      address: data.address,
+      published: data.published,
+    };
+    const ok = await savePNG(work);
+    if (stillCurrent())
+      report(ok ? "Card saved." : "This browser could not save the card.");
+  } else if (action === "link" && !data.address) {
+    report(
+      data.isPublished
+        ? "Set PUBLIC_BASE_URL to the reader origin to copy the reader-page link."
+        : "Publish this work first.",
+    );
+  } else {
+    const ok = await copyText(
+      action === "text" ? `${data.title}\n\n${data.body}` : data.address,
+    );
+    if (stillCurrent())
+      report(
+        ok
+          ? action === "text"
+            ? "Text copied."
+            : "Address copied."
+          : "Could not copy to this browser's clipboard.",
+      );
+  }
+}
 
-      if (action === "card") {
-        const work: ShareWork = {
-          title: data.title,
-          body: data.body,
-          address: data.address,
-          published: data.published,
-        };
-        const ok = await savePNG(work);
-        report(ok ? "Card saved." : "This browser could not save the card.");
+function init(): void {
+  // HTMX can remove a dialog without firing close.
+  if (activeManager && !activeManager.dialog.isConnected)
+    finishManager(activeManager);
+  const select = picker();
+  if (!select || wiredPickers.has(select)) return;
+  wiredPickers.add(select);
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>(
+    "[data-link-manager]",
+  )) {
+    // History can restore cloned markup, including the open attribute, but not its listeners.
+    if (dialog.open) dialog.close();
+    wireManager(dialog);
+  }
+  select.addEventListener("change", () => {
+    if (activeManager) closeManager(activeManager);
+    syncActions(select);
+    report("");
+  });
+  syncActions(select);
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "button[data-share-action]",
+  )) {
+    button.addEventListener("click", () => {
+      const action = button.dataset.shareAction;
+      const option = select.selectedOptions[0];
+      if (!option?.value || !action) return;
+      if (action === "private" || action === "public") {
+        if (pending.has(mutationKey(action, option.value))) return;
+        if (canManage(option, action)) openManager(action, option, button);
+        else void firstLink(action, select, option.value, button);
+      } else {
+        void copyWork(action, select, option.value);
       }
     });
   }
@@ -825,15 +921,4 @@ function init(): void {
 
 document.addEventListener("DOMContentLoaded", init);
 document.body.addEventListener("htmx:afterSwap", init);
-
-// A swap away from Share removes the dialog without firing its close event. Release the counted
-// body lock here; the boolean makes a later close event on the detached element a no-op.
-document.body.addEventListener("htmx:afterSwap", () => {
-  if (
-    suggestionsLocked &&
-    !document.querySelector("[data-suggestions-overlay]")
-  ) {
-    unlockBodyScroll();
-    suggestionsLocked = false;
-  }
-});
+document.body.addEventListener("htmx:historyRestore", init);

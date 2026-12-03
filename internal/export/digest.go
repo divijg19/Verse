@@ -11,13 +11,11 @@ import (
 
 // PublishedDigest is a digest of the published set.
 //
-// It answers one question without a database: has anything a reader can see changed? Two exports of
-// a library whose drafts and deleted works differ have the same digest, because neither of them is
-// visible.
+// It answers one question without a database: has the published set changed? Two exports of a
+// library whose drafts and deleted works differ have the same digest, because neither is visible.
 //
 // The export's own creation instant is not part of it, for the same reason. A digest that changed
-// every time the export ran would answer "has anything changed" with "yes" every time, and the
-// deploy step that consults it would rebuild and redeploy the site on every run.
+// every time the export ran could not identify the same published set across dispatches.
 //
 // The digest covers the published works' identifiers, publication instants and content. The
 // publication instant is in it because a work republished under a new date is a different work as

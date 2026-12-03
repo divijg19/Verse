@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 
@@ -18,16 +19,13 @@ import (
 // is for. A bounded list keeps the page light and keeps the action on its purpose.
 const shareWorkLimit = 100
 
-// The Share overlay shows the newest suggestions, not the whole record: a single submission can be
-// 200,000 runes. History keeps the unbounded record; the overlay states the total so the bound is
-// never presented as the whole record. The separate endpoint fetches this only when the overlay opens.
-const shareSubmissionLimit = 200
+// A single submission can be 200,000 runes. Keep each overlay request and render bounded.
+const shareSubmissionLimit = 20
 
 // ShareHandler renders the Share surface and supports HTMX partial responses.
 //
-// The picker needs the author's works, so this handler reads them. The bodies are deliberately not
-// read here: the page holds titles and identifiers only, and the endpoint below supplies one work
-// when an action actually needs its text.
+// The picker sends work titles, identifiers, and link presence. The work body and capability URLs
+// are fetched only by the action that needs them.
 func ShareHandler(w http.ResponseWriter, r *http.Request) {
 	works, err := services.ListPoems(r.Context(), shareWorkLimit, 0)
 	if err != nil {
@@ -35,12 +33,23 @@ func ShareHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ids := make([]string, 0, len(works))
+	for _, poem := range works {
+		ids = append(ids, poem.ID)
+	}
+	private, public, linkErr := services.ShareLinkPresence(r.Context(), ids)
+	if linkErr != nil {
+		log.Printf("failed to read Share picker link presence: %v", linkErr)
+	}
 	options := make([]templ.ShareWorkOption, 0, len(works))
 	for _, poem := range works {
 		options = append(options, templ.ShareWorkOption{
-			ID:        poem.ID,
-			Title:     presenters.WorkTitle(poem.Content, presenters.TitleWidthWide),
-			Published: poem.PublishedAt != nil,
+			ID:             poem.ID,
+			Title:          presenters.WorkTitle(poem.Content, presenters.TitleWidthWide),
+			Published:      poem.PublishedAt != nil,
+			HasPrivateLink: private[poem.ID],
+			HasPublicLink:  public[poem.ID],
+			LinkStateKnown: linkErr == nil,
 		})
 	}
 
@@ -94,23 +103,27 @@ func ShareWorkHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	linkKey, _ := linktoken.KeyFrom(r.Context())
 
-	// Private links are an addition to this endpoint, not a precondition for the three actions that
-	// were here first. If the new tables are unavailable -- a deployment whose grants have not been
-	// applied is the realistic case -- the share data still answers with an empty link list rather
-	// than taking Copy Text, Copy Link and Card Export down with it.
-	links, err := privateLinkViews(r.Context(), linkKey, authorBase, id)
-	if err != nil {
-		log.Printf("failed to list private links for %s: %v", id, err) // #nosec G706 -- id was parsed as a UUID by requirePathWorkID
-		links = nil
+	view := r.URL.Query().Get("view")
+	var links []templ.PrivateLinkView
+	if view == "" || view == "private" {
+		links, err = privateLinkViews(r.Context(), linkKey, authorBase, id)
+		if err != nil {
+			log.Printf("failed to list private links for %s: %v", id, err) // #nosec G706 -- validated UUID
+		}
 	}
 
-	publicLinks, err := publicLinkViews(r.Context(), linkKey, authorBase, id, state.Published)
-	if err != nil {
-		log.Printf("failed to list public links for %s: %v", id, err) // #nosec G706 -- validated UUID
-		publicLinks = nil
+	var publicLinks []templ.PublicLinkView
+	if view == "" || view == "public" {
+		publicLinks, err = publicLinkViews(r.Context(), linkKey, authorBase, id, state.Published)
+		if err != nil {
+			log.Printf("failed to list public links for %s: %v", id, err) // #nosec G706 -- validated UUID
+		}
 	}
 
-	body := presenters.BodyWithoutTitle(poem.Content)
+	body := ""
+	if view != "private" && view != "public" {
+		body = presenters.BodyWithoutTitle(poem.Content)
+	}
 	out := struct {
 		Title                   string                  `json:"title"`
 		Body                    string                  `json:"body"`
@@ -134,11 +147,10 @@ func ShareWorkHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSONNoStore(w, out)
 }
 
-// ShareWorkSubmissionsHandler returns one work's newest public suggestions for the Share overlay.
+// ShareWorkSubmissionsHandler returns one page of the work's public suggestions, newest first.
 //
-// This is a separate endpoint on purpose: the selected-work payload above is fetched on every
-// picker change and every link mutation, and a submission can be 200,000 runes. Reading them here
-// means the large text is fetched only when the author opens the overlay. The two submission reads
+// This is a separate endpoint because a submission can be 200,000 runes. Large text is fetched
+// only while the public manager is open. The two submission reads
 // degrade independently: a failure returns an empty list with unavailable set, not an error, so the
 // rest of the Share screen keeps working and the overlay can say what happened. A missing work still
 // returns a normal 404 through writePoemFetchError.
@@ -152,9 +164,26 @@ func ShareWorkSubmissionsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	recent, recentErr := services.ListRecentPublicSubmissions(r.Context(), id, shareSubmissionLimit)
+	before := r.URL.Query().Get("before")
+	if before != "" {
+		var valid bool
+		if before, valid = parseWorkID(before); !valid {
+			http.Error(w, "invalid suggestion cursor", http.StatusBadRequest)
+			return
+		}
+	}
+	recent, recentErr := services.ListPublicSubmissionsPage(r.Context(), id, before, shareSubmissionLimit+1)
+	if errors.Is(recentErr, services.ErrNotFound) {
+		http.Error(w, "invalid suggestion cursor", http.StatusBadRequest)
+		return
+	}
 	if recentErr != nil {
 		log.Printf("failed to list public submissions for %s: %v", id, recentErr) // #nosec G706 -- validated UUID
+	}
+	nextBefore := ""
+	if len(recent) > shareSubmissionLimit {
+		recent = recent[:shareSubmissionLimit]
+		nextBefore = recent[len(recent)-1].ID
 	}
 	counts, countErr := services.CountPublicSubmissionsByLink(r.Context(), id)
 	if countErr != nil {
@@ -169,10 +198,12 @@ func ShareWorkSubmissionsHandler(w http.ResponseWriter, r *http.Request) {
 		Submissions []templ.PublicSubmissionView `json:"submissions"`
 		Total       int                          `json:"total"`
 		Unavailable bool                         `json:"unavailable"`
+		NextBefore  string                       `json:"nextBefore"`
 	}{
 		Submissions: publicSubmissionViews(recent),
 		Total:       total,
 		Unavailable: recentErr != nil || countErr != nil,
+		NextBefore:  nextBefore,
 	})
 }
 
@@ -201,9 +232,9 @@ func publicLinkViews(ctx context.Context, key linktoken.Key, base, poemID string
 	if err != nil {
 		return nil, err
 	}
-	counts, err := services.CountPublicSubmissionsByLink(ctx, poemID)
-	if err != nil {
-		return nil, err
+	counts, countErr := services.CountPublicSubmissionsByLink(ctx, poemID)
+	if countErr != nil {
+		log.Printf("failed to count public submissions for %s: %v", poemID, countErr) // #nosec G706 -- validated UUID
 	}
 	views := make([]templ.PublicLinkView, 0, len(links))
 	for _, link := range links {
@@ -220,12 +251,17 @@ func publicLinkViews(ctx context.Context, key linktoken.Key, base, poemID string
 		if state == templ.LinkStateActive && base != "" {
 			url = linkURL(base, token, publicLinkPath)
 		}
+		var count *int
+		if countErr == nil {
+			value := counts[link.ID]
+			count = &value
+		}
 		views = append(views, templ.PublicLinkView{
 			ID:              link.ID,
 			PoemID:          link.PoemID,
 			CreatedAt:       link.CreatedAt,
 			Revoked:         revoked,
-			SubmissionCount: counts[link.ID],
+			SubmissionCount: count,
 			State:           string(state),
 			Copyable:        url != "",
 			URL:             url,

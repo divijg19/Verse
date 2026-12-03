@@ -97,12 +97,6 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				color: rgb(168 85 247);
 			}
 
-			.verse-share-links {
-				border-top: 1px solid rgb(38 38 38);
-				margin-top: 1.1rem;
-				padding-top: 0.9rem;
-			}
-
 			.verse-share-links-title {
 				font-size: 0.62rem;
 				letter-spacing: 0.18em;
@@ -113,9 +107,9 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 
 			.verse-share-link-buttons {
 				display: flex;
+				flex-wrap: wrap;
 				gap: 0.4rem;
 				margin-left: auto;
-				flex: none;
 			}
 
 			.verse-share-link-copy,
@@ -144,6 +138,7 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 
 			.verse-share-link-row {
 				display: flex;
+				flex-wrap: wrap;
 				align-items: center;
 				justify-content: space-between;
 				gap: 0.75rem;
@@ -151,10 +146,9 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				border-bottom: 1px solid rgb(32 32 32);
 			}
 
-			/* Ended rows remain for the record but recede visually; the state is in the text. */
-			.verse-share-link-row-ended p,
-			.verse-share-link-row-ended small {
-				color: rgb(115 115 115);
+			.verse-share-link-row > :first-child {
+				min-width: 0;
+				overflow-wrap: anywhere;
 			}
 
 			.verse-share-links-note {
@@ -176,6 +170,9 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				font-size: 0.68rem;
 				color: rgb(115 115 115);
 			}
+
+			.verse-share-link-row-ended p,
+			.verse-share-link-row-ended small { color: rgb(115 115 115); }
 
 			.verse-share-link-revoke {
 				flex: none;
@@ -205,29 +202,13 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				padding-top: 0.9rem;
 			}
 
-			.verse-share-link-open {
-				flex: none;
-				min-height: 2.625rem;
-				border: 1px solid rgb(63 63 70);
-				border-radius: 0.375rem;
-				background: transparent;
-				color: rgb(212 212 212);
-				font-size: 0.68rem;
-				padding: 0.35rem 0.6rem;
-				cursor: pointer;
-			}
-
-			.verse-share-link-open:hover:not(:disabled) { background: rgb(38 38 38); }
-			.verse-share-link-open:focus-visible,
-			.verse-suggestions-close:focus-visible {
+			.verse-share-dialog :focus-visible {
 				outline: 2px solid rgb(192,132,252);
 				outline-offset: 2px;
 			}
 
-			/* The suggestions overlay is a native dialog in the browser top layer, so it needs no
-			   z-index against the navigation or the editor's Focus Mode. Only the bubble list
-			   scrolls; the header and status stay put. */
-			.verse-suggestions-overlay {
+			/* The browser top layer keeps the managers outside the fixed Share screen layout. */
+			.verse-share-dialog {
 				width: 100vw; max-width: none;
 				height: 100vh; height: 100dvh; max-height: none;
 				margin: 0; padding: 0; border: 0;
@@ -237,13 +218,13 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 
 			/* Only an open dialog is laid out as a centering box. A display rule on the closed
 			   dialog would override the user agent's display:none and leave it on screen. */
-			.verse-suggestions-overlay[open] {
+			.verse-share-dialog[open] {
 				display: flex; align-items: center; justify-content: center;
 			}
 
-			.verse-suggestions-overlay::backdrop { background: rgba(0,0,0,0.8); }
+			.verse-share-dialog::backdrop { background: rgba(0,0,0,0.8); }
 
-			.verse-suggestions-card {
+			.verse-share-dialog-card {
 				display: flex; flex-direction: column;
 				width: min(34rem, calc(100vw - 1.5rem));
 				height: min(38rem, calc(100vh - 1.5rem));
@@ -253,29 +234,42 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				background: rgba(23,23,23,0.97); overflow: hidden;
 			}
 
-			.verse-suggestions-head {
+			.verse-share-dialog-head {
 				display: flex; align-items: center; justify-content: space-between;
 				gap: 1rem; flex: none;
 			}
 
-			.verse-suggestions-title { font-family: Georgia, serif; font-size: 1.25rem; margin: 0; }
+			.verse-share-dialog-title { font-family: Georgia, serif; font-size: 1.25rem; margin: 0; }
+			.verse-share-dialog-work {
+				flex: none; margin: 0.4rem 0; font-size: 0.82rem; overflow-wrap: anywhere;
+			}
 
-			.verse-suggestions-close {
+			.verse-share-dialog-close {
 				min-width: 2.625rem; min-height: 2.625rem;
 				border: 1px solid rgb(63 63 70); border-radius: 0.375rem;
 				background: transparent; color: rgb(212 212 212);
 				font-size: 1.1rem; cursor: pointer;
 			}
 
-			.verse-suggestions-status {
+			.verse-share-dialog-status {
 				flex: none; min-height: 1rem; margin: 0.4rem 0 0;
 				font-size: 0.72rem; line-height: 1.5; color: rgb(192,132,252);
 			}
 
-			.verse-suggestions-list {
+			.verse-share-scroll {
 				flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
 				padding: 0.5rem 0.25rem 0.25rem;
 			}
+
+			.verse-share-suggestions {
+				border: 1px solid rgb(63 63 70); border-radius: 0.5rem; padding: 0.6rem;
+			}
+
+			.verse-share-dialog-actions {
+				flex: none; display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0;
+			}
+
+			.verse-share-dialog button:disabled { cursor: not-allowed; opacity: 0.5; }
 
 			.verse-suggestion-bubble {
 				max-width: 88%; margin: 0 0 0.8rem; padding: 0.7rem 0.9rem;
@@ -303,6 +297,12 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				}
 			}
 
+			/* In a short viewport, let the card itself scroll if the fixed controls need room. */
+			@media (max-height: 30rem) {
+				.verse-share-dialog-card { overflow-y: auto; overscroll-behavior: contain; }
+				.verse-share-scroll { min-height: 7rem; }
+			}
+
 			@media (max-width: 639px) {
 				.verse-share-panel {
 					padding: 1rem;
@@ -312,14 +312,12 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 					width: 100%;
 				}
 
-				/* Three fixed-width control groups do not fit beside the details on a phone. */
-				.verse-share-link-row { flex-wrap: wrap; }
 				.verse-share-link-buttons { margin-left: 0; }
-				.verse-share-link-open { width: 100%; }
 
-				.verse-suggestions-card {
+				.verse-share-dialog-card {
 					width: 100vw; height: 100vh; height: 100dvh;
-					max-height: none; border: 0; border-radius: 0; padding: 1rem 0.9rem;
+					max-height: none; border: 0; border-radius: 0;
+					padding: calc(1rem + env(safe-area-inset-top)) 0.9rem calc(1rem + env(safe-area-inset-bottom));
 				}
 
 				.verse-suggestion-bubble { max-width: 100%; }
@@ -327,6 +325,7 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 		</style>
 		<section
 			class="verse-share-panel verse-panel"
+			hx-history="false"
 			data-public-address-configured={ fmt.Sprintf("%t", publicAddressConfigured) }
 		>
 			@CSRFField(ctx)
@@ -338,7 +337,12 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 						<option value="">No works yet</option>
 					} else {
 						for _, work := range works {
-							<option value={ work.ID } data-published={ publishedAttr(work.Published) }>{ work.Title }</option>
+							<option
+								value={ work.ID }
+								data-published={ fmt.Sprint(work.Published) }
+								data-private-link={ linkPresenceAttr(work.LinkStateKnown, work.HasPrivateLink) }
+								data-public-link={ linkPresenceAttr(work.LinkStateKnown, work.HasPublicLink) }
+							>{ work.Title }</option>
 						}
 					}
 				</select>
@@ -357,45 +361,48 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				<button type="button" data-share-action="link" class="verse-share-mode verse-panel-soft">
 					<p class="font-serif text-[1rem] leading-snug text-neutral-100">Copy Link</p>
 				</button>
-				<button type="button" data-share-action="private" class="verse-share-mode verse-panel-soft">
-					<p class="font-serif text-[1rem] leading-snug text-neutral-100">Private Link</p>
+				<button type="button" data-share-action="private" class="verse-share-mode verse-panel-soft" disabled>
+					<p class="font-serif text-[1rem] leading-snug text-neutral-100">Copy Private Link</p>
 				</button>
-				<button type="button" data-share-action="public" class="verse-share-mode verse-panel-soft">
-					<p class="font-serif text-[1rem] leading-snug text-neutral-100">Public Link</p>
+				<button type="button" data-share-action="public" class="verse-share-mode verse-panel-soft" disabled>
+					<p class="font-serif text-[1rem] leading-snug text-neutral-100">Copy Public Link</p>
 				</button>
 			</div>
-			<p class="verse-share-link-hint" hidden>Publish this work first to copy its public link.</p>
+			<p class="verse-share-link-hint" hidden></p>
 			<p class="verse-share-private-hint">
 				A private link opens a temporary editor for just this work. The reader's changes come
 				back as suggestions in its history, and the link expires in eight hours.
 			</p>
 			<p class="verse-share-private-hint">
-				A public link lets anyone send a suggestion for a published work. Every submission is
-				kept and reviewed in the work's history or in the suggestions overlay opened from a
-				public-link row; it is never applied automatically.
+				A public submission link lets anyone send a suggestion for a published work.
+				Review suggestions in Manage Public Link or in the work's history.
 			</p>
-			<div class="verse-share-links" data-links hidden>
-				<p class="verse-share-links-title">Links</p>
-				<p class="verse-share-links-note">
-					Ended links stay listed for the record, last in each group. Revoke is hidden once a
-					link ends; New (private) or Rotate (public) issues a fresh one.
-				</p>
-				<div data-private-link-list></div>
-				<div data-public-link-list></div>
-			</div>
-			<dialog data-suggestions-overlay class="verse-suggestions-overlay" aria-labelledby="verse-suggestions-title">
-				<div class="verse-suggestions-card">
-					<div class="verse-suggestions-head">
-						<h2 id="verse-suggestions-title" class="verse-suggestions-title">Suggestions</h2>
-						<button
-							type="button"
-							class="verse-suggestions-close"
-							data-suggestions-close
-							aria-label="Close suggestions"
-						>×</button>
+			<dialog data-link-manager="private" class="verse-share-dialog" aria-labelledby="verse-private-manager-title">
+				<div class="verse-share-dialog-card">
+					@shareDialogHeading("verse-private-manager-title", "Manage Private Links")
+					<div class="verse-share-dialog-actions">
+						<button type="button" class="verse-share-link-copy" data-link-create disabled>New Private Link</button>
 					</div>
-					<p class="verse-suggestions-status" role="status" aria-live="polite" data-suggestions-status></p>
-					<div class="verse-suggestions-list" data-suggestions-list></div>
+					<p class="verse-share-links-note">Ended links stay listed for the record.</p>
+					<p class="verse-share-dialog-status" role="status" data-manager-status></p>
+					<div class="verse-share-scroll" role="region" aria-label="Private links" tabindex="0" data-private-link-list></div>
+				</div>
+			</dialog>
+			<dialog data-link-manager="public" class="verse-share-dialog" aria-labelledby="verse-public-manager-title">
+				<div class="verse-share-dialog-card">
+					@shareDialogHeading("verse-public-manager-title", "Manage Public Link")
+					<div data-public-link-list></div>
+					<div class="verse-share-dialog-actions">
+						<button type="button" class="verse-share-link-copy" data-link-create hidden disabled>Create Public Link</button>
+					</div>
+					<p class="verse-share-dialog-status" role="status" data-manager-status></p>
+					<h3 id="verse-share-suggestions-title" class="verse-share-links-title">Suggestions</h3>
+					<p class="verse-share-dialog-status" role="status" data-suggestions-status></p>
+					<div class="verse-share-scroll verse-share-suggestions" role="region" aria-labelledby="verse-share-suggestions-title" tabindex="0" data-suggestions-list></div>
+					<div class="verse-share-dialog-actions" role="group" aria-label="Suggestion pages">
+						<button type="button" class="verse-share-link-copy" data-suggestions-newer disabled>Newer</button>
+						<button type="button" class="verse-share-link-copy" data-suggestions-older disabled>Older</button>
+					</div>
 				</div>
 			</dialog>
 			<p class="verse-share-status" role="status" aria-live="polite"></p>
@@ -421,10 +428,17 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 	</div>
 }
 
-// publishedAttr is the picker option's flag for whether the work has a public address.
-func publishedAttr(published bool) string {
-	if published {
-		return "true"
+templ shareDialogHeading(id string, title string) {
+	<div class="verse-share-dialog-head">
+		<h2 id={ id } class="verse-share-dialog-title">{ title }</h2>
+		<button type="button" class="verse-share-dialog-close" data-manager-close>Close</button>
+	</div>
+	<p class="verse-share-dialog-work" data-manager-work></p>
+}
+
+func linkPresenceAttr(known, present bool) string {
+	if !known {
+		return "unknown"
 	}
-	return "false"
+	return fmt.Sprint(present)
 }

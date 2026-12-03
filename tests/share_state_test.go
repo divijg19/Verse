@@ -55,9 +55,11 @@ func TestPublicShareStates(t *testing.T) {
 		t.Fatal(err)
 	}
 	republished := state("active")
-	linkID := republished.ID
+	if err := services.UnpublishPoem(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
 
-	status, _, _ := postForm(t, srv.URL+"/share/public-link/revoke", url.Values{"id": {id}, "link": {linkID}}, nil)
+	status, _, _ := postForm(t, srv.URL+"/share/public-link/revoke", url.Values{"id": {id}, "link": {republished.ID}}, nil)
 	if status != http.StatusOK {
 		t.Fatalf("revoke = %d", status)
 	}
@@ -66,10 +68,14 @@ func TestPublicShareStates(t *testing.T) {
 		t.Errorf("revoked row still has a URL: %+v", revoked)
 	}
 	// Revocation wins over unpublication in the state label.
-	if err := services.UnpublishPoem(t.Context(), id); err != nil {
+	state("revoked")
+	if err := services.PublishPoem(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
 	state("revoked")
+	if status, _, _ := guestGet(t, guestClient(t, srv), republished.URL); status != http.StatusNotFound {
+		t.Fatalf("republishing reopened the revoked URL: %d", status)
+	}
 }
 
 // TestPrivateShareStates covers the four private states and the revoked-over-expired precedence.

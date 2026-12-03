@@ -66,6 +66,10 @@ type ShareWorkOption struct {
 
 	// Published is whether the work has a public address.
 	Published bool
+	// Link presence includes ended rows. Unknown never means safe to offer first-use creation.
+	HasPrivateLink bool
+	HasPublicLink  bool
+	LinkStateKnown bool
 }
 
 // ProposalView is a guest's suggested rewrite as it appears in the author's history.
@@ -116,7 +120,7 @@ type PublicLinkView struct {
 	PoemID          string    `json:"poemID"`
 	CreatedAt       time.Time `json:"createdAt"`
 	Revoked         bool      `json:"revoked"`
-	SubmissionCount int       `json:"submissionCount"`
+	SubmissionCount *int      `json:"submissionCount"`
 
 	// State is derived by the server from revocation, expiry, publication and recoverability.
 	State string `json:"state"`

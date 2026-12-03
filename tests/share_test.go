@@ -70,6 +70,7 @@ func TestShareWorkPayloadHasNoOverlayData(t *testing.T) {
 	srv := newTestServer(t)
 	defer srv.Close()
 	token := mintPublicLink(t, srv.URL, id)
+	_, privateToken := mintLink(t, srv.URL, id)
 	visitor := guestClient(t, srv)
 	status, page, _ := guestGet(t, visitor, srv.URL+"/p/"+token)
 	if status != http.StatusOK {
@@ -109,6 +110,26 @@ func TestShareWorkPayloadHasNoOverlayData(t *testing.T) {
 	}
 	if strings.Contains(body, "SUBMISSION SENTINEL") {
 		t.Error("the selected-work payload leaked submission text")
+	}
+
+	const workBody = "The body that should be copied verbatim."
+	for _, tc := range []struct {
+		view, want string
+		exclude    []string
+	}{
+		{"copy", workBody, []string{token, privateToken}},
+		{"private", privateToken, []string{token, workBody}},
+		{"public", token, []string{privateToken, workBody}},
+	} {
+		status, body, _ := get(t, srv.URL+"/share/work/"+id+"?view="+tc.view, nil)
+		if status != http.StatusOK || !strings.Contains(body, tc.want) {
+			t.Errorf("%s view is missing its data (status %d)", tc.view, status)
+		}
+		for _, unexpected := range tc.exclude {
+			if strings.Contains(body, unexpected) {
+				t.Errorf("%s view carries data from another view", tc.view)
+			}
+		}
 	}
 }
 
@@ -276,6 +297,15 @@ func TestSharePickerMarksPublishedWorks(t *testing.T) {
 
 	srv := newTestServer(t)
 	defer srv.Close()
+	mintPublicLink(t, srv.URL, published)
+	mintLink(t, srv.URL, draft)
+	links, err := services.ListPrivateLinks(t.Context(), draft)
+	if err != nil || len(links) != 1 {
+		t.Fatalf("private links = %v, err = %v", links, err)
+	}
+	if err := services.RevokePrivateLink(t.Context(), draft, links[0].ID); err != nil {
+		t.Fatal(err)
+	}
 
 	status, body, _ := get(t, srv.URL+"/share", nil)
 	if status != http.StatusOK {
@@ -284,10 +314,10 @@ func TestSharePickerMarksPublishedWorks(t *testing.T) {
 
 	for _, tc := range []struct {
 		id   string
-		want string
+		want []string
 	}{
-		{published, `data-published="true"`},
-		{draft, `data-published="false"`},
+		{published, []string{`data-published="true"`, `data-private-link="false"`, `data-public-link="true"`}},
+		{draft, []string{`data-published="false"`, `data-private-link="true"`, `data-public-link="false"`}},
 	} {
 		option := ""
 		for _, line := range strings.Split(body, "<option") {
@@ -299,8 +329,10 @@ func TestSharePickerMarksPublishedWorks(t *testing.T) {
 		if option == "" {
 			t.Fatalf("no picker option for %s", tc.id)
 		}
-		if !strings.Contains(option, tc.want) {
-			t.Errorf("picker option for %s is missing %s: %s", tc.id, tc.want, truncate([]byte(option)))
+		for _, want := range tc.want {
+			if !strings.Contains(option, want) {
+				t.Errorf("picker option for %s is missing %s: %s", tc.id, want, truncate([]byte(option)))
+			}
 		}
 	}
 }

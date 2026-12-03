@@ -13,6 +13,7 @@ import (
 
 	"github.com/divijg19/Verse/internal/database"
 	"github.com/divijg19/Verse/internal/services"
+	"github.com/divijg19/Verse/templ"
 )
 
 type shareSubmission struct {
@@ -27,11 +28,17 @@ type shareSubmissionsPayloadData struct {
 	Submissions []shareSubmission `json:"submissions"`
 	Total       int               `json:"total"`
 	Unavailable bool              `json:"unavailable"`
+	NextBefore  string            `json:"nextBefore"`
 }
 
 func shareSubmissionsPayload(t *testing.T, srvURL, poemID string) shareSubmissionsPayloadData {
 	t.Helper()
-	status, body, _ := get(t, srvURL+"/share/work/"+poemID+"/submissions", nil)
+	return shareSubmissionsPage(t, srvURL, poemID, "")
+}
+
+func shareSubmissionsPage(t *testing.T, srvURL, poemID, before string) shareSubmissionsPayloadData {
+	t.Helper()
+	status, body, _ := get(t, srvURL+"/share/work/"+poemID+"/submissions?before="+url.QueryEscape(before), nil)
 	if status != http.StatusOK {
 		t.Fatalf("GET /share/work/%s/submissions = %d; body: %s", poemID, status, truncate([]byte(body)))
 	}
@@ -168,9 +175,8 @@ func TestShareSubmissionsOrderEmptyAndRevoked(t *testing.T) {
 	}
 }
 
-// TestShareSubmissionsPayloadHasExactlyThreeKeys proves the overlay endpoint cannot acquire a work
-// body or another surface's field: its whole contract is list, total and availability.
-func TestShareSubmissionsPayloadHasExactlyThreeKeys(t *testing.T) {
+// TestShareSubmissionsPayloadOnlyCarriesPageData keeps the work body out of the overlay response.
+func TestShareSubmissionsPayloadOnlyCarriesPageData(t *testing.T) {
 	connectTestDB(t)
 	truncatePoems(t)
 
@@ -189,7 +195,7 @@ func TestShareSubmissionsPayloadHasExactlyThreeKeys(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &raw); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"submissions", "total", "unavailable"}
+	want := []string{"submissions", "total", "unavailable", "nextBefore"}
 	if len(raw) != len(want) {
 		t.Errorf("payload has %d keys, want %d: %s", len(raw), len(want), truncate([]byte(body)))
 	}
@@ -235,6 +241,7 @@ func TestShareSubmissionsReadFailureDegradesHonestly(t *testing.T) {
 	}
 	srv := newTestServer(t)
 	defer srv.Close()
+	mintPublicLink(t, srv.URL, id)
 	logs := captureLogs(t)
 
 	if _, err := database.Pool.Exec(t.Context(), `ALTER TABLE public_submissions RENAME TO public_submissions_unavailable`); err != nil {
@@ -263,39 +270,81 @@ func TestShareSubmissionsReadFailureDegradesHonestly(t *testing.T) {
 	if !logs.contains("failed to count public submissions") {
 		t.Error("the degraded count read was not logged")
 	}
+	status, body, _ = get(t, srv.URL+"/share/work/"+id+"?view=public", nil)
+	var work struct {
+		PublicLinks []templ.PublicLinkView `json:"publicLinks"`
+	}
+	if err := json.Unmarshal([]byte(body), &work); err != nil {
+		t.Fatal(err)
+	}
+	if status != http.StatusOK || len(work.PublicLinks) != 1 ||
+		!work.PublicLinks[0].Copyable || work.PublicLinks[0].SubmissionCount != nil {
+		t.Errorf("count failure should leave the public link usable with unknown count (status %d)", status)
+	}
 }
 
-// TestListRecentPublicSubmissionsRespectsTheBound pins the LIMIT in the Share read: the overlay is
-// bounded, newest first, while History keeps the complete record.
-func TestListRecentPublicSubmissionsRespectsTheBound(t *testing.T) {
+func TestShareSubmissionsPagesReachTheFullRecord(t *testing.T) {
 	connectTestDB(t)
 	truncatePoems(t)
 
-	id := insertPoem(t, "A Bounded Work\n\nIts body.")
+	id := insertPoem(t, "A Work With Feedback\n\nIts body.")
+	other := insertPoem(t, "A Different Work\n\nIts body.")
 	if err := services.PublishPoem(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
 	srv := newTestServer(t)
 	defer srv.Close()
-	token := mintPublicLink(t, srv.URL, id)
-	visitor := guestClient(t, srv)
-	for i := 0; i < 3; i++ {
-		submitPublicSuggestion(t, srv, visitor, token, "Reader", fmt.Sprintf("SENTINEL-%d", i))
-	}
-
-	recent, err := services.ListRecentPublicSubmissions(t.Context(), id, 2)
-	if err != nil {
+	mintPublicLink(t, srv.URL, id)
+	const count = 205
+	// Give every row the same timestamp so page boundaries rely on the UUID tiebreaker.
+	if _, err := database.Pool.Exec(t.Context(), `
+		INSERT INTO public_submissions (id, link_id, poem_id, guest_name, content, created_at)
+		SELECT ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid,
+		       link.id, link.poem_id, 'Reader', n::text, '2026-01-01T00:00:00Z'
+		FROM public_links link CROSS JOIN generate_series(1, $2::int) n
+		WHERE link.poem_id = $1`, id, count); err != nil {
 		t.Fatal(err)
 	}
-	if len(recent) != 2 || recent[0].Content != "SENTINEL-2" || recent[1].Content != "SENTINEL-1" {
-		t.Fatalf("recent = %+v, want the two newest in order", recent)
+
+	before := ""
+	next := count
+	for {
+		page := shareSubmissionsPage(t, srv.URL, id, before)
+		if page.Unavailable || len(page.Submissions) != min(20, next) || page.Total < count {
+			t.Fatalf("unexpected page after %q: %+v", before, page)
+		}
+		for _, submission := range page.Submissions {
+			if submission.Content != fmt.Sprint(next) {
+				t.Fatalf("got %q, want %d", submission.Content, next)
+			}
+			next--
+		}
+		before = page.NextBefore
+		if before == "" {
+			break
+		}
+		if next == 185 {
+			compact := strings.ReplaceAll(before, "-", "")
+			normalized := shareSubmissionsPage(t, srv.URL, id, compact)
+			if len(normalized.Submissions) != 20 || normalized.Submissions[0].Content != "185" {
+				t.Fatal("the compact UUID cursor did not select the same page")
+			}
+			status, _, _ := get(t, srv.URL+"/share/work/"+other+"/submissions?before="+before, nil)
+			if status != http.StatusBadRequest {
+				t.Fatalf("cursor from a different work returned %d", status)
+			}
+			if _, err := database.Pool.Exec(t.Context(), `
+				INSERT INTO public_submissions (id, link_id, poem_id, guest_name, content)
+				SELECT gen_random_uuid(), id, poem_id, 'New reader', 'NEW'
+				FROM public_links WHERE poem_id = $1`, id); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	none, err := services.ListRecentPublicSubmissions(t.Context(), id, 0)
-	if err != nil || none == nil || len(none) != 0 {
-		t.Fatalf("limit 0 = %+v, err = %v, want a non-nil empty slice", none, err)
+	if next != 0 {
+		t.Fatalf("cursor stopped before suggestion %d", next)
 	}
-	all, err := services.ListPublicSubmissions(t.Context(), id)
-	if err != nil || len(all) != 3 {
-		t.Fatalf("unbounded list = %+v, err = %v, want all 3", all, err)
+	if newest := shareSubmissionsPayload(t, srv.URL, id).Submissions[0].Content; newest != "NEW" {
+		t.Fatalf("fresh first page starts with %q, want the new arrival", newest)
 	}
 }

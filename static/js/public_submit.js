@@ -1,6 +1,6 @@
 (() => {
   // web/ts/share_card.ts
-  async function copyText(text) {
+  async function copyText(text, container = document.body) {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -13,7 +13,9 @@
     field.style.position = "fixed";
     field.style.top = "0";
     field.style.opacity = "0";
-    document.body.appendChild(field);
+    const previous = document.activeElement;
+    container.appendChild(field);
+    field.focus({ preventScroll: true });
     field.select();
     let copied = false;
     try {
@@ -22,6 +24,9 @@
       copied = false;
     }
     field.remove();
+    if (previous instanceof HTMLElement && previous.isConnected) {
+      previous.focus({ preventScroll: true });
+    }
     return copied;
   }
 

@@ -84,6 +84,33 @@ func ListPoems(ctx context.Context, limit, offset int) ([]models.Poem, error) {
 	return listLivePoems(ctx, "", limit, offset)
 }
 
+// ShareLinkPresence reads only the link kinds already issued for the bounded Share picker.
+func ShareLinkPresence(ctx context.Context, ids []string) (private, public map[string]bool, err error) {
+	rows, err := database.Pool.Query(ctx, `
+		SELECT DISTINCT poem_id, false FROM private_links WHERE poem_id = ANY($1::text[]::uuid[])
+		UNION ALL
+		SELECT poem_id, true FROM public_links WHERE poem_id = ANY($1::text[]::uuid[])`, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+
+	private, public = make(map[string]bool), make(map[string]bool)
+	for rows.Next() {
+		var id string
+		var isPublic bool
+		if err := rows.Scan(&id, &isPublic); err != nil {
+			return nil, nil, err
+		}
+		if isPublic {
+			public[id] = true
+		} else {
+			private[id] = true
+		}
+	}
+	return private, public, rows.Err()
+}
+
 // SearchPoems returns poems matching q (ILIKE), limited with optional offset.
 func SearchPoems(ctx context.Context, q string, limit int, offset int) ([]models.Poem, error) {
 	return listLivePoems(ctx, q, limit, offset)
