@@ -347,7 +347,7 @@ func TestShareBundleIsLoadedByTheLayout(t *testing.T) {
 }
 
 func TestLibraryUsesInternalResultsScrollRegion(t *testing.T) {
-	body := renderComponent(t, views.Library("", nil))
+	body := renderComponent(t, views.Library("", nil, false))
 
 	assertContainsAll(t, body,
 		`<div class="verse-library-screen">`,

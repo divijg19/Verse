@@ -142,9 +142,17 @@ templ PoemViewContent(ctx context.Context, poem PoemView) {
 					}
 				} else {
 					<span class="verse-poem-view-publication-badge verse-poem-view-publication-badge--draft">Draft</span>
-					<span class="verse-poem-view-publication-when">not on the public site</span>
+					if !poem.PublicArtifactFailed {
+						<span class="verse-poem-view-publication-when">not in the published set</span>
+					}
 				}
 			</p>
+			if poem.PublicArtifactFailed {
+				<p role="status">
+					The publication state changed in your library, but the reader site may still show its
+					previous copy. From the authoring environment, run <code>go run ./cmd/verse-publish</code> to retry.
+				</p>
+			}
 			<div class="verse-poem-view-action-buttons">
 				<form
 					hx-post="/poem/publish"
@@ -166,7 +174,7 @@ templ PoemViewContent(ctx context.Context, poem PoemView) {
 					hx-post="/poem/delete"
 					hx-target="#screen"
 					hx-swap="innerHTML"
-					hx-confirm="Delete this poem from your library?"
+					hx-confirm="Move this work to Recycle? If it is published, this also withdraws it from the reader site."
 				>
 					<input type="hidden" name="id" value={ poem.ID }/>
 					@CSRFField(ctx)

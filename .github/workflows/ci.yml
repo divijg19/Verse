@@ -477,8 +477,8 @@ jobs:
           # given one row, SET ROLE verse_app; UPDATE poems SET published_at = now() succeeded, and
           # the publisher's filter then returned that row.
           #
-          # The service does write the column -- to publish, in exactly two statements, both in
-          # internal/services/publication.go, with the locally gated seed as the sole named
+          # The service does write the column, in internal/services/publication.go, with the locally
+          # gated seed as the sole named
           # exception. tests/database_guard_test.go fails on any other writer, and
           # SECURITY.md/RUNNING.md carry the review rule. That code boundary is the
           # whole mitigation: R24 is accepted, not closed, because a bug in the service could

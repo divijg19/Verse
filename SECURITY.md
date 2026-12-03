@@ -17,8 +17,10 @@ content edits and soft deletes use it, so the serving role can technically expre
 `UPDATE poems SET published_at = …`. There is no narrower role, column grant, trigger or second
 pool: at single-author volume that machinery costs more than the risk it removes.
 
-The boundary is code, not privileges. Exactly two statements write the column, both in
-`internal/services/publication.go`; `tests/database_guard_test.go` fails on any other writer, with
+The boundary is code, not privileges. `internal/services/publication.go` owns the writes:
+Publish sets the instant, explicit withdrawal and recycling clear it, and either restore path
+clears any old instant when recovering a recycled work. Restoring a version of a live work
+preserves its state. `tests/database_guard_test.go` fails on any other writer, with
 the locally gated seed as the sole named exception. Any change that adds a writer, a credential or a
 grant able to publish is a **publication-boundary change**: it requires explicit review against R24
 and an update to this section, not merely a green build.

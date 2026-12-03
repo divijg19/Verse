@@ -98,6 +98,7 @@ templ PoemHistoryContent(ctx context.Context, history PoemHistory) {
 			@If(history.DeletedAt != nil) {
 				<p class="pt-4 text-[0.62rem] uppercase tracking-[0.18em] text-neutral-500">
 					In the recycle since { history.DeletedAt.UTC().Format("Jan 2, 2006 15:04 UTC") }.
+					Restoring a draft returns the work to the library without publishing it.
 					Restoring a draft brings it back to the library.
 				</p>
 			}

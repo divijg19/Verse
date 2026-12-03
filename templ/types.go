@@ -10,11 +10,14 @@ type PoemView struct {
 	Title     string
 	Snippet   string
 
-	// Published is whether the work is on the public site.
+	// Published is whether the work belongs in the next public export.
 	Published bool
 
 	// PublishedAt is when it was published, or nil while it is a draft.
 	PublishedAt *time.Time
+
+	// PublicArtifactFailed means the database change succeeded but the public export was not stored.
+	PublicArtifactFailed bool
 }
 
 // PublishAction is the value the publication form submits.
