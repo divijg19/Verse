@@ -197,9 +197,18 @@ export function renderCard(work: ShareWork): HTMLCanvasElement {
  * toBlob is asynchronous and may return null if the browser cannot encode the image, so the caller
  * is told through a returned promise. Nothing is written to the network.
  */
-export function savePNG(work: ShareWork): Promise<boolean> {
+export function savePNG(
+  work: ShareWork,
+  preview?: HTMLCanvasElement,
+): Promise<boolean> {
+  let canvas: HTMLCanvasElement;
+  try {
+    canvas = preview ?? renderCard(work);
+  } catch {
+    return Promise.resolve(false);
+  }
   return new Promise((resolve) => {
-    renderCard(work).toBlob((blob) => {
+    canvas.toBlob((blob) => {
       if (!blob) {
         resolve(false);
         return;

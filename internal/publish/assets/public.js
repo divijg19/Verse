@@ -112,9 +112,15 @@
     ctx.fillText(footer.slice(0, 90), inset, canvas.height - inset);
     return canvas;
   }
-  function savePNG(work) {
+  function savePNG(work, preview) {
+    let canvas;
+    try {
+      canvas = preview ?? renderCard(work);
+    } catch {
+      return Promise.resolve(false);
+    }
     return new Promise((resolve) => {
-      renderCard(work).toBlob((blob) => {
+      canvas.toBlob((blob) => {
         if (!blob) {
           resolve(false);
           return;
@@ -133,215 +139,248 @@
   }
 
   // web/ts/public.ts
-  var indexURL = "/search.json";
-  var list = document.querySelector(".work-list");
-  async function readIndex() {
-    try {
-      const response = await fetch(indexURL, {
-        headers: { accept: "application/json" },
-      });
-      if (!response.ok) {
-        return null;
-      }
-      const body = await response.json();
-      if (typeof body !== "object" || body === null) {
-        return null;
-      }
-      const index = body;
-      if (index.version !== 1 || !Array.isArray(index.entries)) {
-        return null;
-      }
-      return index;
-    } catch {
-      return null;
-    }
-  }
-  function entryFor(row, entries) {
-    const link = row.querySelector("a.share-title");
-    const path = link ? link.getAttribute("href") : null;
-    return path ? (entries.get(path) ?? null) : null;
-  }
-  function rowText(row, entries) {
-    const entry = entryFor(row, entries);
-    const title = row.querySelector(".work-title")?.textContent ?? "";
-    return `${title} ${entry?.excerpt ?? ""}`.toLowerCase();
-  }
-  function highlight(row, entry, needle) {
-    const element = row.querySelector(".work-excerpt");
-    if (!element || !entry) {
-      return;
-    }
-    const plain = entry.excerpt;
-    if (needle === "") {
-      element.replaceChildren(document.createTextNode(plain));
-      return;
-    }
-    const haystack = plain.toLowerCase();
-    const parts = [];
-    let rest = plain;
-    let restLower = haystack;
-    for (;;) {
-      const at = restLower.indexOf(needle);
-      if (at < 0) {
-        break;
-      }
-      if (at > 0) {
-        parts.push(document.createTextNode(rest.slice(0, at)));
-      }
-      const mark = document.createElement("mark");
-      mark.textContent = rest.slice(at, at + needle.length);
-      parts.push(mark);
-      rest = rest.slice(at + needle.length);
-      restLower = restLower.slice(at + needle.length);
-    }
-    if (parts.length === 0) {
-      element.replaceChildren(document.createTextNode(plain));
-      return;
-    }
-    if (rest.length > 0) {
-      parts.push(document.createTextNode(rest));
-    }
-    element.replaceChildren(...parts);
-  }
-  function applyFilter(rows, needle, entries) {
+  function initArchive() {
+    const field = document.querySelector("[data-archive-search]");
+    const input = field?.querySelector("input");
+    const status = field?.querySelector('[role="status"]');
+    const list = document.querySelector("#archive-results");
+    const more = document.querySelector(".archive-more");
+    if (!field || !input || !status || !list || !more) return;
+    const rows = Array.from(list.querySelectorAll(".archive-entry"), (row) => {
+      const title = row.querySelector(".work-title");
+      const excerpt = row.querySelector(".work-excerpt");
+      return {
+        row,
+        title,
+        excerpt,
+        searchable: `${title?.textContent ?? ""} ${excerpt?.textContent ?? ""}`,
+      };
+    });
+    const pageSize = 40;
+    let matches = [];
     let shown = 0;
-    for (const row of rows) {
-      const matches = needle === "" || rowText(row, entries).includes(needle);
-      row.hidden = !matches;
-      highlight(row, entryFor(row, entries), needle);
-      if (matches) {
-        shown += 1;
+    let highlight = null;
+    const showMore = () => {
+      if (!highlight) return;
+      const end = Math.min(matches.length, shown + pageSize);
+      for (const { row, excerpt } of matches.slice(shown, end)) {
+        row.setAttribute("data-match", "");
+        const text = excerpt?.textContent ?? "";
+        const found = [...text.matchAll(highlight)];
+        if (!excerpt || found.length === 0) continue;
+        const content = document.createDocumentFragment();
+        let offset = 0;
+        for (const match of found) {
+          content.append(text.slice(offset, match.index));
+          const mark = document.createElement("mark");
+          mark.textContent = match[0];
+          content.append(mark);
+          offset = match.index + match[0].length;
+        }
+        content.append(text.slice(offset));
+        excerpt.replaceChildren(content);
       }
-    }
-    return shown;
-  }
-  async function main() {
-    if (!list) {
-      return;
-    }
-    const rows = Array.from(list.querySelectorAll("li"));
-    if (rows.length === 0) {
-      return;
-    }
-    const index = await readIndex();
-    if (!index) {
-      return;
-    }
-    const entries = new Map();
-    for (const entry of index.entries) {
-      entries.set(entry.path, entry);
-    }
-    const box = document.createElement("input");
-    box.type = "search";
-    box.className = "archive-search";
-    box.placeholder = "Search the archive";
-    box.setAttribute("aria-label", "Search published work by title or phrase");
-    box.autocomplete = "off";
-    const status = document.createElement("p");
-    status.className = "archive-search-status";
-    status.setAttribute("role", "status");
-    status.setAttribute("aria-live", "polite");
-    const field = document.createElement("div");
-    field.className = "archive-search-field";
-    field.append(box, status);
-    list.parentElement?.insertBefore(field, list);
-    const total = rows.length;
-    const update = () => {
-      const needle = box.value.trim().toLowerCase();
-      const shown = applyFilter(rows, needle, entries);
-      if (needle === "") {
+      shown = end;
+      more.hidden = shown === matches.length;
+      status.textContent = shown
+        ? `${shown} of ${matches.length} ${matches.length === 1 ? "match" : "matches"} shown`
+        : `Nothing matches “${input.value.trim()}”.`;
+    };
+    const filter = () => {
+      for (const { row, excerpt } of matches.slice(0, shown)) {
+        row.removeAttribute("data-match");
+        if (excerpt?.firstElementChild)
+          excerpt.textContent = excerpt.textContent;
+      }
+      const query = input.value.trim();
+      shown = 0;
+      list.toggleAttribute("data-filtered", Boolean(query));
+      if (!query) {
+        matches = [];
+        highlight = null;
+        more.hidden = true;
         status.textContent = "";
         return;
       }
-      status.textContent =
-        shown === 0
-          ? `Nothing matches “${box.value.trim()}”.`
-          : `${shown} of ${total} shown`;
+      const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const search = new RegExp(literal, "iu");
+      highlight = new RegExp(literal, "giu");
+      matches = rows.filter(({ searchable }) => search.test(searchable));
+      showMore();
     };
-    box.addEventListener("input", update);
-    update();
+    input.addEventListener("input", filter);
+    more.addEventListener("click", () => {
+      const firstAdded = matches[shown]?.title;
+      showMore();
+      firstAdded?.focus();
+    });
+    filter();
+    field.hidden = false;
   }
-  main();
-  async function loadWork(path, title, address, published) {
-    try {
-      const response = await fetch(path, { headers: { accept: "text/html" } });
-      if (!response.ok) {
-        return null;
-      }
-      const page = new DOMParser().parseFromString(
-        await response.text(),
-        "text/html",
-      );
-      const body = page.querySelector(".poem")?.textContent;
-      if (body === null || body === undefined) {
-        return null;
-      }
-      return { title, body, address, published };
-    } catch {
-      return null;
-    }
+  function readWork(article) {
+    const title = article?.querySelector("h1")?.textContent;
+    const body = article?.querySelector(".poem")?.textContent;
+    const address = article?.getAttribute("data-share-address");
+    const published = article?.querySelector("time")?.getAttribute("datetime");
+    if (!title || body == null || !address || !published) return null;
+    return { title, body, address, published };
   }
-  function report(button, message) {
-    const card = button.closest(".share-item");
-    const status = card?.querySelector(".share-status");
-    if (status) {
-      status.textContent = message;
-    }
-  }
-  function wireCard(card) {
-    const title = card.querySelector(".share-title")?.textContent?.trim() ?? "";
-    const link = card.querySelector("a.share-title");
-    const path = link?.getAttribute("href") ?? "";
-    const address = card.dataset.shareAddress ?? "";
-    const published =
-      card.querySelector("time")?.getAttribute("datetime") ?? "";
-    const actions = card.querySelectorAll("button[data-share-action]");
-    for (const button of actions) {
-      button.addEventListener("click", async () => {
-        const action = button.getAttribute("data-share-action");
-        if (action === "link") {
-          const ok = await copyText(address);
-          report(
-            button,
-            ok ? "Address copied." : "Could not copy the address.",
-          );
-          return;
-        }
-        const work = await loadWork(path, title, address, published);
-        if (!work) {
-          report(button, "The work could not be loaded.");
-          return;
-        }
-        if (action === "text") {
-          const ok = await copyText(`${work.title}
+  function wireActions(actions, currentWork, report, currentCard) {
+    actions.addEventListener("click", async (event) => {
+      const button = event.target;
+      if (!(button instanceof HTMLButtonElement)) return;
+      const work = currentWork();
+      if (!work) return;
+      const action = button.dataset.shareAction;
+      let message;
+      switch (action) {
+        case "text":
+          message = (await copyText(`${work.title}
 
-${work.body}`);
-          report(
-            button,
-            ok
-              ? "Text copied."
-              : "Could not copy; open the work to select its text.",
-          );
+${work.body}`))
+            ? "Text copied."
+            : "Could not copy the text. You can select it on the work page.";
+          break;
+        case "link":
+          message = (await copyText(work.address))
+            ? "Link copied."
+            : "Could not copy the link. You can copy it from the work page.";
+          break;
+        case "card":
+          message = (await savePNG(work, currentCard?.()))
+            ? "Card download started."
+            : "This browser could not export the card.";
+          break;
+        default:
           return;
-        }
-        if (action === "card") {
-          const ok = await savePNG(work);
-          report(
-            button,
-            ok ? "Card saved." : "This browser could not save the card.",
-          );
-        }
-      });
-    }
-    const actionsBox = card.querySelector(".share-actions");
-    if (actionsBox) {
-      actionsBox.hidden = false;
-    }
+      }
+      if (currentWork() === work) report(message);
+    });
   }
-  function wireArchiveActions() {
-    for (const card of document.querySelectorAll(".share-item")) {
-      wireCard(card);
-    }
+  function initWork() {
+    const work = readWork(document.querySelector("[data-work]"));
+    const actions = document.querySelector("[data-reader-actions]");
+    const status = document.querySelector("[data-share-status]");
+    if (!work || !actions || !status) return;
+    wireActions(
+      actions,
+      () => work,
+      (message) => {
+        status.textContent = message;
+      },
+    );
+    actions.hidden = false;
   }
-  wireArchiveActions();
+  function initStudio(studio) {
+    const controls = studio.querySelector("[data-studio-controls]");
+    const picker = controls?.querySelector("select");
+    const back = controls?.querySelector("[data-studio-return]");
+    const preview = studio.querySelector("[data-studio-preview]");
+    const image = preview?.querySelector("[data-studio-image]");
+    const actions = studio.querySelector("[data-reader-actions]");
+    const status = studio.querySelector("[data-share-status]");
+    const retry = controls?.querySelector("[data-studio-retry]");
+    if (
+      !controls ||
+      !picker ||
+      !back ||
+      !preview ||
+      !image ||
+      !actions ||
+      !status ||
+      !retry
+    )
+      return;
+    let pending;
+    let work = null;
+    let card;
+    const cardButton = actions.querySelector('[data-share-action="card"]');
+    wireActions(
+      actions,
+      () => work,
+      (message) => {
+        status.textContent = message;
+      },
+      () => card,
+    );
+    const selectWork = async () => {
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      work = null;
+      card = undefined;
+      image.replaceChildren();
+      preview.hidden = true;
+      actions.hidden = true;
+      retry.hidden = true;
+      const path = picker.selectedOptions[0]?.dataset.workPath;
+      back.href = path ?? "/archive/";
+      back.textContent = path ? "Back to work" : "Back to archive";
+      if (!path) {
+        status.textContent = "Choose a work to preview its card.";
+        return;
+      }
+      status.textContent = "Loading work…";
+      try {
+        const response = await fetch(path, { signal: request.signal });
+        if (!response.ok) throw new Error("work unavailable");
+        const page = new DOMParser().parseFromString(
+          await response.text(),
+          "text/html",
+        );
+        if (request.signal.aborted) return;
+        work = readWork(page.querySelector("[data-work]"));
+        if (!work) throw new Error("work unavailable");
+      } catch {
+        if (!request.signal.aborted) {
+          status.textContent =
+            "This work could not be loaded. Choose another work or try again.";
+          retry.hidden = false;
+        }
+        return;
+      }
+      try {
+        card = renderCard(work);
+        card.setAttribute("role", "img");
+        card.setAttribute("aria-label", `Share card preview for ${work.title}`);
+        image.replaceChildren(card);
+        preview.hidden = false;
+        status.textContent = "";
+      } catch {
+        status.textContent =
+          "Card preview is unavailable. You can still copy the text or link.";
+      }
+      if (cardButton) cardButton.disabled = !card;
+      actions.hidden = false;
+    };
+    retry.addEventListener("click", () => {
+      picker.focus();
+      selectWork();
+    });
+    picker.addEventListener("change", () => {
+      const url = new URL(location.href);
+      if (picker.value) url.searchParams.set("work", picker.value);
+      else url.searchParams.delete("work");
+      history.replaceState(history.state, "", url);
+      selectWork();
+    });
+    controls.hidden = false;
+    const requested = new URLSearchParams(location.search).get("work");
+    if (requested) {
+      if (
+        Array.from(picker.options).some((option) => option.value === requested)
+      ) {
+        picker.value = requested;
+      } else {
+        status.textContent =
+          "That work is no longer available here. Choose another work.";
+        return;
+      }
+    }
+    selectWork();
+  }
+  initArchive();
+  var studio = document.querySelector("[data-share-studio]");
+  if (studio) initStudio(studio);
+  else initWork();
 })();
