@@ -112,9 +112,15 @@
     ctx.fillText(footer.slice(0, 90), inset, canvas.height - inset);
     return canvas;
   }
-  function savePNG(work) {
+  function savePNG(work, preview) {
+    let canvas;
+    try {
+      canvas = preview ?? renderCard(work);
+    } catch {
+      return Promise.resolve(false);
+    }
     return new Promise((resolve) => {
-      renderCard(work).toBlob((blob) => {
+      canvas.toBlob((blob) => {
         if (!blob) {
           resolve(false);
           return;

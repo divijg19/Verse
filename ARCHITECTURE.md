@@ -57,8 +57,15 @@ HTMX handles:
 - Replace the heatmap for a chosen month
 - Retain and restore a superseded revision
 
-Minimal JS. Declarative interactivity. The reader's site has exactly one script; the authoring site
-has five, each compiled from TypeScript in `web/ts` by `scripts/build_js.ts`.
+Minimal JS. Declarative interactivity. Interactive reader pages load one first-party script; Home
+and 404 load none. The authoring site has five scripts, each compiled from TypeScript in `web/ts`
+by `scripts/build_js.ts`.
+
+The reader uses Go templates and TypeScript. The v0.6 reader trial found that a standalone Svelte
+Share studio worked but made the matched minified bundle roughly eight times larger. SvelteKit
+could render the same core reader routes without hydrating them; its static output still needed
+an assembly step to discard duplicate work data and pass through the publisher's validation and
+fingerprinting. The existing publisher keeps those steps in one build.
 
 ### TailwindCSS
 

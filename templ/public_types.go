@@ -2,6 +2,7 @@ package templ
 
 import (
 	"cmp"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -46,6 +47,11 @@ func (w PublicWork) ISODate() string {
 	return w.PublishedAt.UTC().Format("2006-01-02")
 }
 
+// SharePath opens the studio with this work selected.
+func (w PublicWork) SharePath() string {
+	return "/share/?work=" + url.QueryEscape(w.ID)
+}
+
 // Body returns the work without its title line.
 //
 // The title is the work's first non-blank line, so a page that shows the title as a heading and the
@@ -85,11 +91,14 @@ const (
 	// PublicPageHome is the front screen: the site's line and the most recent work.
 	PublicPageHome PublicPage = "home"
 
-	// PublicPageArchive is the single reader screen: the complete index and the share surface.
+	// PublicPageArchive is the complete index.
 	PublicPageArchive PublicPage = "archive"
 
 	// PublicPageWork is a single published work.
 	PublicPageWork PublicPage = "work"
+
+	// PublicPageShare lets readers share a published work.
+	PublicPageShare PublicPage = "share"
 
 	// PublicPageMissing is the page served for an address that does not exist.
 	PublicPageMissing PublicPage = "missing"
@@ -122,6 +131,8 @@ func publicRails(page PublicPage) (left *PublicRail, right *PublicRail) {
 		return &PublicRail{Label: "Home", Path: "/"}, nil
 	case PublicPageWork:
 		return nil, &PublicRail{Label: "Archive", Path: "/archive/"}
+	case PublicPageShare:
+		return &PublicRail{Label: "Archive", Path: "/archive/"}, nil
 	case PublicPageMissing:
 		return nil, &PublicRail{Label: "Home", Path: "/"}
 	default:

@@ -282,9 +282,7 @@ func TestPublicPagesCarryNoAuthoringClassNames(t *testing.T) {
 	}
 }
 
-// TestPublicArchiveOffersTheThreeActions checks the one screen that lists works and offers the three
-// actions. The address is not visible; it lives in a data attribute, and the buttons start hidden.
-func TestPublicArchiveOffersTheThreeActions(t *testing.T) {
+func TestPublicReaderNavigationAndSharingActions(t *testing.T) {
 	site := views.PublicSite{
 		Title:   "Verse",
 		BaseURL: "https://verse.test",
@@ -293,34 +291,26 @@ func TestPublicArchiveOffersTheThreeActions(t *testing.T) {
 		},
 	}
 
-	body := renderComponent(t, views.PublicArchive(site))
+	archive := renderComponent(t, views.PublicArchive(site))
+	assertContainsAll(t, archive, `class="archive-entry"`, `class="work-title" href="/w/a/"`, `href="/share/"`, `<a href="/feed.xml">RSS feed</a>`)
+	assertContainsAll(t, archive, `id="archive-results"`, `aria-controls="archive-results" hidden`, `Show more results`)
+	if strings.Contains(archive, `data-share-action=`) {
+		t.Error("archive rows must not have share buttons")
+	}
 
+	body := renderComponent(t, views.PublicWorkPage(site, site.Works[0]))
 	assertContainsAll(t, body,
-		`class="share-item"`,
 		`data-share-address="https://verse.test/w/a/"`,
-		`class="work-title share-title" href="/w/a/"`,
+		`href="/share/?work=a"`,
 		`data-share-action="text"`,
 		`data-share-action="link"`,
 		`data-share-action="card"`,
 		`>Copy Text</button>`,
 		`>Copy Link</button>`,
 		`>Card Export</button>`,
-		`<a href="/feed.xml">RSS feed</a>`,
 	)
-	if strings.Contains(body, `class="share-address"`) || strings.Contains(body, `https://verse.test/w/a/</span>`) {
-		t.Error("the Archive exposes a raw work address as page text")
-	}
-	if strings.Contains(body, "Verse</h1>") {
-		t.Error("the Archive publishes a work's body twice")
-	}
-
-	// The compiled bundle reads the data attribute and reveals the hidden group after wiring.
-	bundle := readRepoFile(t, "../internal/publish/assets/public.js")
-	for _, needle := range []string{"data-share-action", "dataset.shareAddress", "hidden = false"} {
-		if !strings.Contains(bundle, needle) {
-			t.Errorf("the public bundle does not contain %q", needle)
-		}
-	}
+	share := renderComponent(t, views.PublicShare(site))
+	assertContainsAll(t, share, `data-work-path="/w/a/"`, `data-studio-preview`, `<noscript>`, `href="/archive/"`)
 }
 
 // TestPublicHomeShowsATeaserAndTheArchiveShowsEverything checks that the front page stays a teaser
@@ -351,8 +341,8 @@ func TestPublicHomeShowsATeaserAndTheArchiveShowsEverything(t *testing.T) {
 			t.Errorf("the archive does not show %q", want)
 		}
 	}
-	if strings.Count(archive, `class="share-item"`) != len(works) {
-		t.Errorf("the archive rendered %d rows, want %d", strings.Count(archive, `class="share-item"`), len(works))
+	if strings.Count(archive, `class="archive-entry"`) != len(works) {
+		t.Errorf("the archive rendered %d rows, want %d", strings.Count(archive, `class="archive-entry"`), len(works))
 	}
 }
 

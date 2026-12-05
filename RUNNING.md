@@ -840,15 +840,13 @@ origin; there is no build timestamp, so two builds from the same input are byte-
 
 ### The reader's site, and where its navigation lives
 
-The public site is two screens: a front page and the **archive**. Its navigation is **on the
-screen**, in one rail beside the content: the front page points to the archive and the archive points
-home. The archive is both the complete index and the share surface -- there is no separate index or
-share page.
+The front page points to the **Archive**, the complete index of published works. Each title opens
+its own reading view. A **Share** link with a down arrow at the bottom of the Archive and work views
+opens `/share/`. From a work view, that link preselects the work.
 
 The brand pill in the corner is the one thing that opens a menu, and that menu points **outward**:
 at the author's other portfolio sites. It is a `<details>` element, so it toggles on click, takes
-focus, and opens on Enter or Space. The public build ships exactly one script. The site's own
-pages are never in that menu — they are in the rails, where they can be seen.
+focus, and opens on Enter or Space. The site's own pages are linked on the screen.
 
 The portfolio links are configuration, not markup:
 
@@ -864,20 +862,20 @@ that is not an `http` or `https` address stops the build rather than producing a
 With no links configured the pill is a plain link home, because a button that opens nothing is
 worse than a link.
 
-Every archive row offers three actions: **Copy Text**, **Copy Link** and **Card Export**. The
+Each work view and the Share studio offer **Copy Text**, **Copy Link** and **Card Export**. The
 authoring side's Share screen has those three plus separate private and public submission link
 actions. The first three are backed by one shared TypeScript module, so the two surfaces cannot
 disagree about what a name means. The buttons start hidden and the script reveals them only after
 wiring them, so a reader without the script never sees a control that does nothing.
 
-The absolute address is not printed in the page. It is carried in a `data-share-address` attribute
-for Copy Link and Card Export, and the feed is a rooted `/feed.xml` link. The no-script fallback
-is the complete server-rendered list with real title links and the work pages. It is the site's one
-script, shared with the archive's search box, so the one-script rule is unchanged.
+The canonical address is carried in a `data-share-address` attribute on the work page, and the
+feed is a rooted `/feed.xml` link. Without the script, the complete Archive, work text, and
+ordinary navigation remain available.
 
 Copy Text puts the work's title and full body on the clipboard. On the static reader the body is
-**not** published a second time: the script fetches the work's own page and reads the `.poem`
-element from it. The anonymous `/p/{token}` page is a different surface — an authoring-origin
+**not** published a second time: actions on the work view read the rendered `.poem` element.
+The studio fetches only the selected work page and draws a preview using that same text. The
+anonymous `/p/{token}` page is a different surface — an authoring-origin
 capability page, not a published artifact. It shows the linked work's body once, read-only, and its
 Copy Text reads that rendered text from its own DOM; it holds no other work, no draft and no
 authoring chrome. Card Export draws a 1200x630 PNG on a canvas from the same text and saves it
@@ -1188,10 +1186,10 @@ Bun does not downlevel. A `??` written in a source file is a `??` in the output,
 tsconfig says, so the transpile floor is held by the `lib` setting -- an ES2022 library call is a
 type error -- and by the rule that the source stays inside ES2020.
 
-The public site's one script narrows the archive and wires its share actions. The search box is
-inserted by the script rather than being in the markup, so a reader with no script sees no input at
-all rather than one that cannot search, and the archive is the complete list of published work
-either way.
+The Archive, work views, and Share studio use one first-party bundle. Home and 404 load no
+JavaScript. The Archive search box starts hidden and searches the rendered titles and excerpts
+without fetching `/search.json`. Broad searches show results in batches of 40. The complete
+unfiltered list of published works is available without JavaScript.
 
 ### `render.yaml` is the source of truth; the dashboard must mirror it
 

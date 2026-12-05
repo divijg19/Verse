@@ -20,6 +20,7 @@ import (
 var requiredOutputs = []string{
 	"index.html",
 	"archive/index.html",
+	"share/index.html",
 	"404.html",
 	"search.json",
 	"sitemap.xml",
@@ -69,7 +70,7 @@ var forbiddenAuthoringPaths = []string{
 func Validate(files map[string][]byte, baseURL string) error {
 	ownHost := hostOf(baseURL)
 
-	// The one script the site is allowed to carry is the one this build wrote, so its path is
+	// The only script the site is allowed to carry is the one this build wrote, so its path is
 	// found rather than assumed: the build names it, the pages point at it, and the validator
 	// checks the two against each other.
 	scriptPath := ""
@@ -149,11 +150,11 @@ func scanHTML(name string, body []byte, ownHost string, scriptPath string) error
 	}
 
 	var walk func(*html.Node) error
+	scriptSeen := false
 	walk = func(node *html.Node) error {
 		if node.Type == html.ElementNode {
 			if node.Data == "script" {
-				// The public site ships exactly one script: the archive's search box and share actions,
-				// which the publisher writes and points at by its own content-addressed path.
+				// Interactive pages may load the publisher's content-addressed reader bundle.
 				//
 				// The permission is narrow on purpose. A script element with no src is an inline
 				// script, and an inline script is the thing the policy this site was built around
@@ -167,6 +168,10 @@ func scanHTML(name string, body []byte, ownHost string, scriptPath string) error
 				if src != scriptPath {
 					return fmt.Errorf("%s contains a script element pointing at %q, which is not this build's own bundle", name, src)
 				}
+				if scriptSeen || name == "index.html" || name == "404.html" {
+					return fmt.Errorf("%s contains a reader script outside the page's script budget", name)
+				}
+				scriptSeen = true
 			}
 
 			for _, attr := range node.Attr {

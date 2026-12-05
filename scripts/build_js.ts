@@ -1,7 +1,7 @@
 // The TypeScript build.
 //
 // Six bundles come out of this: the editor's Focus Mode, the guest editor's autosave, the
-// navigation, the author's Share actions, the public site's archive search, and the public
+// navigation, the author's Share actions, the public reader's search and sharing, and the public
 // submission page's Copy Text action. Bun is the compiler,
 // because Bun is already a build dependency of this repository
 // for the authoring stylesheet, and a second toolchain for a second language would cost more than the

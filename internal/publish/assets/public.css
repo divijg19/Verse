@@ -571,20 +571,34 @@ a:hover {
   border-top: 1px solid var(--rule);
 }
 
+.work-list[data-filtered] > :not([data-match]) {
+  display: none;
+}
+
+.archive-more {
+  margin-top: var(--space-3);
+}
+
 .work-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 3.75rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     "title    date"
-    "excerpt  excerpt"
-    "actions  status";
+    "excerpt  excerpt";
   align-items: baseline;
   gap: var(--space-1) var(--space-3);
-  padding: var(--space-2) 0;
+  padding: var(--space-3) 0;
 }
 
-.work-row > .share-title {
+.work-row > .work-title {
   grid-area: title;
+  font-size: var(--text-title);
+  line-height: 1.35;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-decoration: none;
 }
 
 .work-row > .work-excerpt {
@@ -637,10 +651,7 @@ a:hover {
 /* ------------------------------------------------------------------------------------------
    The archive's search box.
  *
- * The box is inserted by the script rather than being in the markup, so a reader with no script
- * sees no input at all rather than an input that cannot search. The styling here is therefore for a
- * box that is already there, and the layout above it is the one the archive would have had without
- * it.
+ * The box stays hidden until its behavior is wired.
  */
 .archive-search-field {
   display: flex;
@@ -660,7 +671,7 @@ a:hover {
   background: rgba(18, 18, 22, 0.72);
   color: var(--ink);
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.88rem;
+  font-size: 1rem;
   line-height: 1.4;
   transition:
     border-color 150ms ease,
@@ -690,24 +701,18 @@ a:hover {
   color: var(--muted);
 }
 
-/* The archive row carries the three share actions beside the work's details. They start hidden and
- * are revealed only by the script after it has attached their listeners, so a reader without the
- * script never sees a button that does nothing. The complete list and real title links are the
- * no-script fallback.
- */
-.share-item {
+.archive-entry {
   min-width: 0;
 }
 
-/* The three actions, in the author's mode-card language. The script reveals them once wired. */
-.share-actions {
-  grid-area: actions;
+.reader-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-.share-actions[hidden] {
+[data-archive-search][hidden],
+.reader-actions[hidden] {
   display: none;
 }
 
@@ -732,7 +737,7 @@ a:hover {
     color 160ms ease;
 }
 
-.share-action:hover {
+.share-action:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -742,22 +747,125 @@ a:hover {
   box-shadow: 0 0 0 2px var(--accent);
 }
 
+.share-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .share-status {
-  grid-area: status;
-  min-height: 1rem;
-  margin: 0;
+  margin: var(--space-2) 0 0;
   font-size: var(--text-meta);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--accent);
 }
 
-.share-title {
-  font-size: var(--text-title);
-  line-height: 1.35;
-  min-width: 0;
-  overflow-wrap: anywhere;
+.share-status:empty {
+  margin: 0;
+}
+
+.work-colophon {
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+}
+
+.share-descent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  width: fit-content;
+  min-height: 2.75rem;
+  margin: var(--space-4) auto 0;
+  padding: 0 1rem;
+  color: var(--accent);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
   text-decoration: none;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.share-descent:hover {
+  border-color: var(--accent);
+  background: var(--panel);
+}
+
+.share-descent:focus-visible,
+.studio-controls select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.share-descent .rail-chevron {
+  transform: rotate(45deg);
+}
+
+.reader-studio {
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+.studio-heading h1 {
+  margin: var(--space-2) 0;
+  font-weight: normal;
+  font-size: clamp(2rem, 6vw, 3.6rem);
+  line-height: 1.05;
+}
+
+.studio-controls {
+  margin: var(--space-4) 0 var(--space-3);
+}
+
+.studio-controls label,
+.studio-return,
+.studio-preview figcaption {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.studio-controls select {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0.35rem 0;
+  padding: 0.55rem 0.75rem;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 0.65rem;
+}
+
+.studio-preview {
+  margin: 0 0 var(--space-3);
+}
+
+.studio-image {
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 0.75rem;
+  box-shadow: 0 1rem 2.5rem #0004;
+}
+
+.studio-image canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.studio-preview figcaption {
+  padding-top: 0.55rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-descent,
+  .archive-search,
+  .share-action {
+    transition: none;
+  }
 }
 
 .archive-feed {
@@ -780,6 +888,7 @@ a:hover {
   font-weight: 400;
   line-height: 1.1;
   letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
 }
 
 .work .meta {
@@ -810,7 +919,7 @@ a:hover {
    Narrow screens
    ------------------------------------------------------------------------------------------
    The rails cannot sit beside the content on a phone, so they come above it, side by side. The
-   arrows keep their directions, so the two-screen route is still legible.
+   arrows keep their directions so the navigation still reads the same way.
    ------------------------------------------------------------------------------------------ */
 
 @media (max-width: 62rem) {
@@ -857,9 +966,7 @@ a:hover {
     grid-template-areas:
       "title"
       "date"
-      "excerpt"
-      "actions"
-      "status";
+      "excerpt";
   }
 
   .share-action {

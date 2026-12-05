@@ -57,6 +57,7 @@ func TestRenderProducesTheRequiredSurface(t *testing.T) {
 	for _, required := range []string{
 		"index.html",
 		"archive/index.html",
+		"share/index.html",
 		"404.html",
 		"search.json",
 		"sitemap.xml",
@@ -85,45 +86,37 @@ func TestRenderProducesTheRequiredSurface(t *testing.T) {
 	}
 }
 
-// TestRenderMergesShareIntoTheArchive pins the single-screen contract: there is no separate Share
-// page, no link to one, and no absolute work address in visible text. The address is data a script
-// reads, and the sitemap names the archive as the single index.
-func TestRenderMergesShareIntoTheArchive(t *testing.T) {
+func TestRenderSeparatesBrowsingReadingAndSharing(t *testing.T) {
 	files, err := publish.Render(sampleWorks(), testOptions())
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	for _, retired := range []string{"share/index.html", "library/index.html"} {
-		if _, ok := files[retired]; ok {
-			t.Errorf("the build still emits the retired %q", retired)
-		}
+	if _, ok := files["library/index.html"]; ok {
+		t.Error("the build emits an authoring-style library")
 	}
 	archive := string(files["archive/index.html"])
-	if strings.Count(archive, `data-share-address="https://verse.test/w/`) != 2 {
-		t.Errorf("the archive does not carry both addresses in data attributes: %s", truncateForTest(archive))
+	if strings.Contains(archive, `data-share-action=`) || !strings.Contains(archive, `href="/share/"`) {
+		t.Error("the archive should link to Share without any row actions")
 	}
-	if strings.Contains(archive, `class="share-address"`) {
-		t.Error("the archive prints a raw address as page text")
+	share := string(files["share/index.html"])
+	if strings.Count(share, `data-share-action=`) != 3 {
+		t.Error("Share must have one action group")
 	}
-	if strings.Count(archive, `data-share-action=`) != 6 {
-		t.Errorf("the archive does not carry three actions on each of two rows")
-	}
-	for name, body := range files {
-		if strings.Contains(string(body), `href="/share/"`) || strings.Contains(string(body), `href="/library/"`) {
-			t.Errorf("%s still links to a retired reader route", name)
+	for _, work := range sampleWorks() {
+		page := string(files[strings.TrimPrefix(work.Path, "/")+"index.html"])
+		if strings.Count(page, `data-share-action=`) != 3 ||
+			!strings.Contains(page, `href="`+work.SharePath()+`"`) ||
+			!strings.Contains(page, `data-share-address="https://verse.test`+work.Path+`"`) {
+			t.Errorf("%s does not offer its own actions and selected studio link", work.Path)
+		}
+		if strings.Contains(share, work.Body()) {
+			t.Errorf("Share duplicates the full body of %s", work.Path)
 		}
 	}
 	sitemap := string(files["sitemap.xml"])
-	if !strings.Contains(sitemap, "https://verse.test/archive/") || strings.Contains(sitemap, "/library/") || strings.Contains(sitemap, "/share/") {
-		t.Errorf("the sitemap does not name the archive as the single index: %s", sitemap)
+	if !strings.Contains(sitemap, "https://verse.test/archive/") || !strings.Contains(sitemap, "https://verse.test/share/") {
+		t.Errorf("the sitemap is missing reader routes: %s", sitemap)
 	}
-}
-
-func truncateForTest(value string) string {
-	if len(value) > 200 {
-		return value[:200]
-	}
-	return value
 }
 
 func TestRenderIsDeterministic(t *testing.T) {

@@ -23,6 +23,7 @@ func sitemapXML(works []publictempl.PublicWork, baseURL string) ([]byte, error) 
 	urls := []sitemapURL{
 		{Loc: joinBaseURL(baseURL, "/")},
 		{Loc: joinBaseURL(baseURL, "/archive/")},
+		{Loc: joinBaseURL(baseURL, "/share/")},
 	}
 	for _, work := range works {
 		urls = append(urls, sitemapURL{

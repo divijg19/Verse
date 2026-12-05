@@ -7,38 +7,25 @@ import (
 	"github.com/divijg19/Verse/internal/publish"
 )
 
-// TestThePublicSiteCarriesOneScriptAndNoInlineOne is the rule the site is built around.
-//
-// The public site ships no third-party requests and no inline script, and for most of its life it
-// shipped no script at all. The archive's search box is the one exception, and it is a file this
-// build wrote and named.
-//
-// The exception is worth a test, because "the public site has no script" was a property that was
-// true until v0.5.0 and is now true only in a narrower sense: one script, from this origin, named
-// by this build, and nothing inline. A rule that quietly widens is a rule nobody is watching.
-func TestThePublicSiteCarriesOneScriptAndNoInlineOne(t *testing.T) {
+func TestReaderOnlyLoadsScriptOnInteractivePages(t *testing.T) {
 	files, err := publish.Render(sampleWorks(), testOptions())
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
 
-	for _, name := range []string{"index.html", "archive/index.html", "404.html"} {
-		page, ok := files[name]
-		if !ok {
-			t.Fatalf("the build has no %q", name)
+	for _, page := range []struct {
+		name string
+		want int
+	}{
+		{"index.html", 0}, {"404.html", 0}, {"archive/index.html", 1}, {"share/index.html", 1},
+		{strings.TrimPrefix(sampleWorks()[0].Path, "/") + "index.html", 1},
+	} {
+		if body, ok := files[page.name]; !ok || strings.Count(string(body), "<script") != page.want {
+			t.Errorf("%s must exist and carry %d scripts", page.name, page.want)
 		}
-
-		body := string(page)
-
-		if got := strings.Count(body, "<script"); got != 1 {
-			t.Errorf("%s carries %d script elements, want exactly one", name, got)
-		}
-		if strings.Contains(body, "<script>") {
-			t.Errorf("%s carries an inline script", name)
-		}
-		if strings.Contains(body, " on") && strings.Contains(body, "onload=") {
-			t.Errorf("%s carries an event-handler attribute", name)
-		}
+	}
+	if err := publish.Validate(files, "https://verse.test"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -68,5 +55,19 @@ func TestTheValidatorRefusesAScriptItDidNotWrite(t *testing.T) {
 		if err := publish.Validate(files, "https://verse.test"); err == nil {
 			t.Fatal("validation accepted a script from another origin")
 		}
+	})
+
+	t.Run("a second copy of the allowed script", func(t *testing.T) {
+		files := copyFiles(base)
+		for name := range files {
+			if strings.HasPrefix(name, "assets/public.") && strings.HasSuffix(name, ".js") {
+				files["archive/index.html"] = append(files["archive/index.html"], []byte(`<script src="/`+name+`"></script>`)...)
+				if err := publish.Validate(files, "https://verse.test"); err == nil {
+					t.Error("validation accepted a second copy of the same script")
+				}
+				return
+			}
+		}
+		t.Fatal("no reader bundle found")
 	})
 }

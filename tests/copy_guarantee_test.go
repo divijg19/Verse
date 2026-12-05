@@ -60,8 +60,8 @@ func TestAuthorCopyUsesServerURL(t *testing.T) {
 func TestViewerBundleWiresCopy(t *testing.T) {
 	bundle := readRepoFile(t, filepath.Join("internal", "publish", "assets", "public.js"))
 	for _, needle := range []string{
-		`data-share-action`,
-		`dataset.shareAddress`,
+		`dataset.shareAction`,
+		`data-share-address`,
 		`hidden = false`,
 		`copyText`,
 	} {
