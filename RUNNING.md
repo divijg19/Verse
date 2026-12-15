@@ -849,11 +849,11 @@ current site is marked. The site's own pages are linked on the screen.
 
 The built-in switcher destinations are:
 
-| Portfolio | Canonical                         | Operational fallback                               |
-| --------- | --------------------------------- | -------------------------------------------------- |
-| Lys       | `https://divijganjoo.me/`         | none needed                                        |
-| Arcadia   | `https://divijganjoo.me/arcadia/` | `https://arcadia-web.divijganjoo2003.workers.dev/` |
-| Verse     | `https://divijganjoo.me/verse`    | `https://verse.divijganjoo2003.workers.dev/verse/` |
+| Portfolio | Canonical                         | Operational fallback                                                  |
+| --------- | --------------------------------- | --------------------------------------------------------------------- |
+| Lys       | `https://divijganjoo.me/`         | none needed                                                           |
+| Arcadia   | `https://divijganjoo.me/arcadia/` | `https://arcadia-web.divijganjoo2003.workers.dev/`                    |
+| Verse     | `https://divijganjoo.me/verse`    | `https://verse.divijganjoo2003.workers.dev/` (redirects to `/verse/`) |
 
 Verse is the current entry. Exegesis and Iris are deferred. The switcher uses canonical
 addresses; the Worker addresses are manual operational fallbacks, not navigation destinations.
@@ -1020,14 +1020,16 @@ status, body, content type, and cache validators, including redirects and real 4
 public host. Preserve the query on redirects such as `/verse/share?work=…` → `/verse/share/?work=…`.
 The gateway never proxies the authoring service.
 
-The Worker origin is also the manual operational fallback:
-`https://verse.divijganjoo2003.workers.dev/verse/`. It bypasses Lys and remains non-canonical. Do
-not put it in Copy Link, the portfolio switcher, canonical metadata, the feed, or the sitemap; use
-it directly only when the custom domain is unavailable. No automatic fallback exists in the build
-or the authoring service.
+The Worker origin is also the manual operational fallback. Its root redirects to `/verse/` with
+the query preserved, so both `https://verse.divijganjoo2003.workers.dev/` and
+`https://verse.divijganjoo2003.workers.dev/verse/` reach the reader. It bypasses Lys and remains
+non-canonical. Do not put it in Copy Link, the portfolio switcher, canonical metadata, the feed,
+or the sitemap; use it directly only when the custom domain is unavailable. No automatic fallback
+exists in the build or the authoring service.
 
-Cloudflare's `assets.base_path` mounts the existing artifact. The bare `/verse` redirects once to
-`/verse/`; old unprefixed Worker URLs are no longer served after cutover. The Worker's default
+Cloudflare's `assets.base_path` mounts the existing artifact. The bare `/verse` and the Worker
+root each redirect once to `/verse/`; other unprefixed Worker URLs are no longer served after
+cutover. The Worker's default
 `Cache-Control: public, max-age=0, must-revalidate` and ETags are suitable for the mutable pages,
 feeds, 404s, and build marker; the CSS and JS URLs include content hashes. Lys must not override
 revalidation or cache an old 404 across publishes. A Verse publication only replaces the Worker
