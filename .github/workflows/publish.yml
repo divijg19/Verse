@@ -35,14 +35,8 @@ on:
   repository_dispatch:
     types: [publish]
 
-  # And an operator can ask for one by hand. The static fingerprint cannot see a
-  # Worker-script or Wrangler-config change, so a manual run can force the deploy.
+  # And an operator can ask for one by hand.
   workflow_dispatch:
-    inputs:
-      force:
-        description: Deploy even when the static fingerprint matches the live site
-        type: boolean
-        default: false
 
 concurrency:
   # One publish at a time. Two deployments writing the same Worker would race, and the loser would
@@ -121,8 +115,6 @@ jobs:
       - name: Compare the validated build with the live site
         id: report
         if: steps.fetch.outputs.fetched == 'true'
-        env:
-          FORCE_DEPLOY: ${{ inputs.force }}
         run: |
           set -euo pipefail
 
@@ -132,10 +124,7 @@ jobs:
           live_build="$(curl --fail --silent --max-time 15 \
             "https://verse.divijganjoo2003.workers.dev/verse/verse-build.txt?run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}")" || live_build=""
 
-          if [[ "$FORCE_DEPLOY" == "true" ]]; then
-            echo "::notice::a manual run requested deployment regardless of the static fingerprint"
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$live_build" =~ ^[0-9a-f]{64}$ && "$live_build" == "$local_build" ]]; then
+          if [[ "$live_build" =~ ^[0-9a-f]{64}$ && "$live_build" == "$local_build" ]]; then
             echo "::notice::the live site matches the validated build; there is nothing to deploy"
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           else
