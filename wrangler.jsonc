@@ -1,5 +1,6 @@
 {
   "name": "verse",
+  "main": "cloudflare/redirect.js",
   "compatibility_date": "2026-11-08",
   "preview_urls": true,
   "observability": {
@@ -7,6 +8,7 @@
   },
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     "base_path": "/verse",
     "not_found_handling": "404-page",
   },
