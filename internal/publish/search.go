@@ -28,12 +28,12 @@ type searchIndex struct {
 // D12's default is deliberate: no full body text, no third-party index, no build-time search bundle.
 // The archive page is the no-JavaScript fallback and carries every work; this file only makes a
 // future enhancement possible without publishing the library twice.
-func searchJSON(works []publictempl.PublicWork) ([]byte, error) {
-	entries := make([]searchEntry, 0, len(works))
-	for _, work := range works {
+func searchJSON(site publictempl.PublicSite) ([]byte, error) {
+	entries := make([]searchEntry, 0, len(site.Works))
+	for _, work := range site.Works {
 		entries = append(entries, searchEntry{
 			ID:        work.ID,
-			Path:      work.Path,
+			Path:      site.Path(work.Path),
 			Title:     work.Title,
 			Published: work.ISODate(),
 			Excerpt:   work.Excerpt,

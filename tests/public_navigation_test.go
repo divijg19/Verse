@@ -141,8 +141,10 @@ func TestPublicShellNavigatesOnScreen(t *testing.T) {
 			body := renderComponent(t, views.PublicLayout(
 				views.PublicSite{Title: "Verse", BaseURL: "https://verse.test"},
 				page,
+				"/",
 				"Verse",
 				"A selection of published work.",
+				"",
 				views.PublicIndexBody(views.PublicSite{}),
 			))
 
@@ -174,8 +176,10 @@ func TestPublicRailsPointAtEachOther(t *testing.T) {
 			body := renderComponent(t, views.PublicLayout(
 				views.PublicSite{Title: "Verse", BaseURL: "https://verse.test"},
 				tc.page,
+				"/",
 				"Verse",
 				"A selection of published work.",
+				"",
 				views.PublicIndexBody(views.PublicSite{}),
 			))
 
@@ -209,14 +213,16 @@ func TestPublicBrandPillHoldsExternalSitesOnly(t *testing.T) {
 	body := renderComponent(t, views.PublicLayout(
 		site,
 		views.PublicPageHome,
+		"/",
 		"Verse",
 		"A selection of published work.",
+		"",
 		views.PublicIndexBody(site),
 	))
 
 	assertContainsAll(t, body,
-		`<details class="brand">`,
-		`<summary class="brand-pill">`,
+		`popovertarget="portfolio-switcher"`,
+		`popover="auto"`,
 		`class="brand-menu-item" href="https://studio.example/"`,
 		`class="brand-menu-item" href="https://notes.example/"`,
 		`>Studio</span>`,
@@ -225,7 +231,7 @@ func TestPublicBrandPillHoldsExternalSitesOnly(t *testing.T) {
 
 	// The site's own pages are not in the menu.
 	for _, internal := range []string{`href="/archive/"`} {
-		if menu := between(body, `<div class="brand-menu">`, `</div>`); strings.Contains(menu, internal) {
+		if menu := between(body, `<nav class="brand-menu"`, `</nav>`); strings.Contains(menu, internal) {
 			t.Errorf("the brand menu links to the site's own page %q; the rails carry those", internal)
 		}
 	}
@@ -241,8 +247,10 @@ func TestPublicBrandPillIsAHomeLinkWithoutExternalSites(t *testing.T) {
 	body := renderComponent(t, views.PublicLayout(
 		site,
 		views.PublicPageHome,
+		"/",
 		"Verse",
 		"A selection of published work.",
+		"",
 		views.PublicIndexBody(site),
 	))
 
@@ -354,7 +362,7 @@ func TestPublicPagesDoNotBlatantlyTitleThemselves(t *testing.T) {
 	if strings.Contains(home, `<h1>Verse</h1>`) {
 		t.Error("the front page renders the brand as a heading")
 	}
-	if !strings.Contains(home, `<h1 class="visually-hidden">Verse</h1>`) {
+	if !strings.Contains(home, `<h1 class="visually-hidden" itemprop="name">Verse</h1>`) {
 		t.Error("the front page has no heading at all")
 	}
 
@@ -362,7 +370,7 @@ func TestPublicPagesDoNotBlatantlyTitleThemselves(t *testing.T) {
 	if strings.Contains(archive, `<h1>Archive</h1>`) {
 		t.Error("the archive renders its name as a visible heading")
 	}
-	if !strings.Contains(archive, `<h1 class="visually-hidden">Archive</h1>`) {
+	if !strings.Contains(archive, `<h1 class="visually-hidden" itemprop="name">Archive</h1>`) {
 		t.Error("the archive has no heading at all")
 	}
 }
@@ -385,7 +393,7 @@ func TestPublicFrontScreenIsAHero(t *testing.T) {
 	assertContainsAll(t, body,
 		`class="hero"`,
 		`class="hero-line">Poems, and the literary devices they are built from.</p>`,
-		`class="lede">A selection of published work.</p>`,
+		`class="lede" itemprop="description">A selection of published work.</p>`,
 	)
 
 	// The name is in the pill, so the hero must not repeat it.
@@ -424,8 +432,10 @@ func TestPublicRailArrowsPointOutward(t *testing.T) {
 	renderComponent(t, views.PublicLayout(
 		site,
 		views.PublicPageHome,
+		"/",
 		"Verse",
 		"A selection of published work.",
+		"",
 		views.PublicIndexBody(site),
 	))
 

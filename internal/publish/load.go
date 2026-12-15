@@ -46,6 +46,7 @@ type Options struct {
 	Description string
 	Tagline     string
 	BaseURL     string
+	basePath    string
 
 	// Digest identifies the published set the site is built from.
 	//
@@ -53,7 +54,7 @@ type Options struct {
 	// deployed and a build can compare against it without keeping a list of its own.
 	Digest string
 
-	// Links are the destinations outside this site, shown in the brand pill's menu.
+	// Links are the destinations shown in the brand pill's menu.
 	//
 	// They are configuration rather than content for the same reason the title is: the public build
 	// never reads them from the database, so a build is a pure function of its published set and its
@@ -88,15 +89,41 @@ func (o Options) normalized() (Options, error) {
 	if parsed.Host == "" {
 		return Options{}, fmt.Errorf("base URL %q has no host", base)
 	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || strings.Contains(base, "#") ||
+		(parsed.Path != "" && (parsed.Path != "/verse" || parsed.EscapedPath() != "/verse")) {
+		return Options{}, errors.New("base URL must be an HTTP(S) origin or its lowercase /verse mount, without credentials, query, or fragment")
+	}
 	o.BaseURL = base
+	o.basePath = parsed.Path
 
 	links, err := normalizeLinks(o.Links)
 	if err != nil {
 		return Options{}, err
 	}
+	if o.basePath != "" {
+		current := false
+		for _, link := range links {
+			if !portfolioDestination(link.URL, base) {
+				return Options{}, errors.New("mounted Verse can only link to active portfolio destinations")
+			}
+			current = current || strings.TrimSuffix(link.URL, "/") == base
+		}
+		if len(links) > 0 && !current {
+			links = append(links, publictempl.PublicLink{Label: "Verse", URL: base})
+		}
+	}
 	o.Links = links
 
 	return o, nil
+}
+
+func portfolioDestination(address, base string) bool {
+	switch strings.TrimSuffix(address, "/") {
+	case "https://divijganjoo.me", "https://divijganjoo.me/arcadia", base:
+		return true
+	default:
+		return false
+	}
 }
 
 // normalizeLinks drops empty entries and refuses one that could not work.

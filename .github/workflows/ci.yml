@@ -78,6 +78,8 @@ jobs:
           # (golang:1.27-alpine); CI now matches it. A guard below keeps the declared minor in
           # step with go.mod.
           go-version: "1.27.x"
+          # Fetch the newest patch so a security release is not hidden by the runner's tool cache.
+          check-latest: true
           cache: true
           cache-dependency-path: go.sum
 
@@ -374,6 +376,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: "1.27.x"
+          check-latest: true
 
       # Migrations run as the owner, which is what MIGRATION_DATABASE_URL will name. Applied here
       # rather than by the service below, so the privilege assertions test a schema that already
@@ -606,6 +609,7 @@ jobs:
         with:
           # Floating patch, for the same reason as the verify job. See the note there.
           go-version: "1.27.x"
+          check-latest: true
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2

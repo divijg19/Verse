@@ -146,8 +146,8 @@ a:hover {
 /* ------------------------------------------------------------------------------------------
    The brand pill
    ------------------------------------------------------------------------------------------
-   The site's mark, and the only thing on the page that opens a menu. The menu points outward, at
-   the author's other portfolio sites; the site's own pages are in the rails.
+   The site's mark, and the only thing on the page that opens a menu. The menu lists the author's
+   portfolios; the site's own pages are in the rails.
    ------------------------------------------------------------------------------------------ */
 
 .brand {
@@ -218,24 +218,46 @@ a:hover {
   transition: transform 160ms ease;
 }
 
-.brand[open] .brand-caret {
+.brand:has(.brand-menu:popover-open) .brand-caret {
   transform: rotate(225deg);
 }
 
 .brand-menu {
   position: absolute;
-  top: calc(100% + var(--space-2));
-  left: 0;
-  z-index: 10;
+  inset: calc(2.4rem + var(--space-4) + var(--space-2)) auto auto
+    max(1rem, calc((100% - var(--measure)) / 2));
+  margin: 0;
   width: max-content;
   max-width: min(22rem, calc(100vw - 2rem));
   padding: var(--space-2);
   border: 1px solid var(--rule);
   border-radius: 1rem;
   background: var(--panel);
+  color: var(--ink);
   box-shadow:
     0 24px 70px rgba(0, 0, 0, 0.34),
     inset 0 1px 0 rgba(115, 115, 115, 0.06);
+}
+
+@supports (position-area: block-end span-inline-end) {
+  .brand-menu {
+    inset: auto;
+    position-area: block-end span-inline-end;
+    align-self: start;
+    justify-self: start;
+    margin-block-start: var(--space-2);
+  }
+}
+
+@supports not selector(:popover-open) {
+  .brand-pill[popovertarget] {
+    display: none;
+  }
+
+  .brand-menu {
+    position: static;
+    margin-top: var(--space-2);
+  }
 }
 
 .brand-menu-heading {
@@ -257,14 +279,19 @@ a:hover {
 }
 
 .brand-menu-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.75rem;
   padding: var(--space-1) var(--space-2);
   border-radius: 0.6rem;
   text-decoration: none;
   transition: background-color 150ms ease;
 }
 
-.brand-menu-item:hover {
+.brand-menu-item:hover,
+.brand-menu-item[aria-current] {
   background: rgba(38, 38, 38, 0.7);
 }
 
@@ -276,13 +303,15 @@ a:hover {
   color: var(--ink);
 }
 
-/* The address of the destination, so a reader knows where a menu entry goes before clicking it. */
-.brand-menu-host {
-  display: block;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+.brand-menu-current {
+  font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 0.68rem;
-  color: var(--muted);
-  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+
+.brand-menu-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* ------------------------------------------------------------------------------------------

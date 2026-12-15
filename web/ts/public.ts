@@ -168,6 +168,7 @@ function initStudio(studio: HTMLElement): void {
   )
     return;
 
+  const archivePath = back.href;
   let pending: AbortController | undefined;
   let work: ShareWork | null = null;
   let card: HTMLCanvasElement | undefined;
@@ -195,7 +196,7 @@ function initStudio(studio: HTMLElement): void {
     actions.hidden = true;
     retry.hidden = true;
     const path = picker.selectedOptions[0]?.dataset.workPath;
-    back.href = path ?? "/archive/";
+    back.href = path ?? archivePath;
     back.textContent = path ? "Back to work" : "Back to archive";
     if (!path) {
       status.textContent = "Choose a work to preview its card.";

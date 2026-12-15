@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"path"
 	"slices"
 	"strings"
@@ -68,6 +69,10 @@ var forbiddenAuthoringPaths = []string{
 // The base URL is the site's own origin. It is what tells an address that points at this site
 // apart from one that points at somewhere else, and the two are held to different rules.
 func Validate(files map[string][]byte, baseURL string) error {
+	opts, err := (Options{BaseURL: baseURL}).normalized()
+	if err != nil {
+		return err
+	}
 	ownHost := hostOf(baseURL)
 
 	// The only script the site is allowed to carry is the one this build wrote, so its path is
@@ -76,7 +81,7 @@ func Validate(files map[string][]byte, baseURL string) error {
 	scriptPath := ""
 	for name := range files {
 		if strings.HasPrefix(name, "assets/public.") && strings.HasSuffix(name, ".js") {
-			scriptPath = "/" + name
+			scriptPath = opts.basePath + "/" + name
 			break
 		}
 	}
@@ -114,15 +119,15 @@ func Validate(files map[string][]byte, baseURL string) error {
 			if err := scanHTML(name, body, ownHost, scriptPath); err != nil {
 				return err
 			}
-			if err := validateLinks(name, body, files); err != nil {
+			if err := validateLinks(name, body, files, opts); err != nil {
 				return err
 			}
 		case strings.HasSuffix(name, ".json"):
-			if err := scanJSON(name, body, ownHost); err != nil {
+			if err := scanJSON(name, body, ownHost, opts, files); err != nil {
 				return err
 			}
 		case strings.HasSuffix(name, ".xml"):
-			if err := scanXML(name, body, ownHost); err != nil {
+			if err := scanXML(name, body, ownHost, opts, files); err != nil {
 				return err
 			}
 		}
@@ -214,7 +219,7 @@ func scriptSource(node *html.Node) (string, bool) {
 	return "", false
 }
 
-func scanJSON(name string, body []byte, ownHost string) error {
+func scanJSON(name string, body []byte, ownHost string, opts Options, files map[string][]byte) error {
 	var index struct {
 		Entries []struct {
 			ID   string `json:"id"`
@@ -226,17 +231,22 @@ func scanJSON(name string, body []byte, ownHost string) error {
 	}
 
 	for _, entry := range index.Entries {
-		if !strings.HasPrefix(entry.Path, "/w/") || !strings.HasSuffix(entry.Path, "/") {
+		if !strings.HasPrefix(entry.Path, opts.basePath+"/w/") || !strings.HasSuffix(entry.Path, "/") {
 			return fmt.Errorf("%s contains the unexpected public path %q", name, entry.Path)
 		}
 		if err := checkPublicURL(name, entry.Path, ownHost); err != nil {
 			return err
 		}
+		if opts.basePath != "" {
+			if err := checkMountedLink(name, entry.Path, files, opts, false); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
 
-func scanXML(name string, body []byte, ownHost string) error {
+func scanXML(name string, body []byte, ownHost string, opts Options, files map[string][]byte) error {
 	decoder := xml.NewDecoder(bytes.NewReader(body))
 	for {
 		token, err := decoder.Token()
@@ -260,6 +270,14 @@ func scanXML(name string, body []byte, ownHost string) error {
 			}
 			if err := checkPublicURL(name, value, ownHost); err != nil {
 				return err
+			}
+			if opts.basePath != "" {
+				if !strings.HasPrefix(value, opts.BaseURL+"/") {
+					return fmt.Errorf("%s contains noncanonical URL %q", name, value)
+				}
+				if err := checkMountedLink(name, value, files, opts, false); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -339,7 +357,7 @@ func hostOf(address string) string {
 	return afterScheme
 }
 
-func validateLinks(name string, body []byte, files map[string][]byte) error {
+func validateLinks(name string, body []byte, files map[string][]byte, opts Options) error {
 	doc, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("parse %s: %w", name, err)
@@ -348,7 +366,21 @@ func validateLinks(name string, body []byte, files map[string][]byte) error {
 	var walk func(*html.Node) error
 	walk = func(node *html.Node) error {
 		if node.Type == html.ElementNode {
+			identity := node.Data == "link" && htmlAttr(node, "rel") == "canonical"
+			openGraphURL := node.Data == "meta" && htmlAttr(node, "property") == "og:url"
 			for _, attr := range node.Attr {
+				if opts.basePath != "" {
+					canonical := (identity && attr.Key == "href") || (openGraphURL && attr.Key == "content") || attr.Key == "data-share-address"
+					if canonical && !strings.HasPrefix(attr.Val, opts.BaseURL+"/") {
+						return fmt.Errorf("%s contains noncanonical URL %q", name, attr.Val)
+					}
+					if canonical || attr.Key == "href" || attr.Key == "src" || attr.Key == "data-work-path" {
+						if err := checkMountedLink(name, attr.Val, files, opts, node.Data == "a" && attr.Key == "href"); err != nil {
+							return err
+						}
+					}
+					continue
+				}
 				if attr.Key != "href" && attr.Key != "src" {
 					continue
 				}
@@ -376,6 +408,33 @@ func validateLinks(name string, body []byte, files map[string][]byte) error {
 	}
 
 	return walk(doc)
+}
+
+func htmlAttr(node *html.Node, key string) string {
+	for _, attr := range node.Attr {
+		if attr.Key == key {
+			return attr.Val
+		}
+	}
+	return ""
+}
+
+// checkMountedLink translates a public URL back into its unprefixed artifact key.
+func checkMountedLink(name, ref string, files map[string][]byte, opts Options, portfolioLink bool) error {
+	if strings.HasPrefix(ref, "#") || (portfolioLink && portfolioDestination(ref, opts.BaseURL)) {
+		return nil
+	}
+	parsed, err := url.Parse(ref)
+	if err != nil || parsed.RawPath != "" ||
+		((parsed.Scheme != "" || parsed.Host != "") && !strings.HasPrefix(ref, opts.BaseURL+"/")) ||
+		!strings.HasPrefix(parsed.Path, opts.basePath+"/") || path.Clean(parsed.Path) != strings.TrimSuffix(parsed.Path, "/") {
+		return fmt.Errorf("%s links outside the public mount: %q", name, ref)
+	}
+	target, _ := resolveLink(name, strings.TrimPrefix(parsed.Path, opts.basePath))
+	if _, exists := files[target]; !exists {
+		return fmt.Errorf("%s links to %q, which resolves to %q and is not in the build", name, ref, target)
+	}
+	return nil
 }
 
 func skipLink(ref string) bool {

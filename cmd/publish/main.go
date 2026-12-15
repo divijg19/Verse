@@ -10,7 +10,7 @@
 //	go run ./cmd/publish -out dist -base-url https://example.com
 //	go run ./cmd/publish -out dist -links "Studio=https://studio.example"
 //
-// The -links flag fills the brand pill's menu with the author's other portfolio sites. The reader's
+// The brand pill's portfolio switcher is built in; -links overrides its destinations. The reader's
 // own navigation is not in that menu; it is on the screen, beside the content.
 //
 // The -tagline flag is the front screen's line: what the site is, rather than a summary of what it
@@ -43,7 +43,7 @@ func run() error {
 	out := flag.String("out", "dist", "directory to write the static site into")
 	list := flag.Bool("list", false, "list the published works and write nothing")
 	baseURL := flag.String("base-url", envOr("PUBLIC_BASE_URL", publish.DefaultBaseURL),
-		"absolute public origin used by sitemap.xml and feed.xml")
+		"canonical public URL, optionally mounted at /verse")
 	allowPlaceholder := flag.Bool("allow-placeholder", false,
 		"allow a build with the reserved placeholder origin; intended for local previews only")
 	title := flag.String("title", publish.DefaultTitle, "public site title")
@@ -52,8 +52,8 @@ func run() error {
 	databaseURL := flag.String("database-url", "", "database URL; defaults to DATABASE_URL")
 	from := flag.String("from", "",
 		"build from this export file instead of the database; the file is written by `verse-export --public`")
-	links := flag.String("links", envOr("PUBLIC_LINKS", ""),
-		"portfolio sites for the brand pill's menu, as Label=URL pairs separated by commas")
+	links := flag.String("links", "",
+		"override the built-in portfolio sites for the brand pill's menu, as Label=URL pairs separated by commas")
 
 	flag.Parse()
 
@@ -94,9 +94,13 @@ func run() error {
 			publish.DefaultBaseURL)
 	}
 
-	portfolio, err := publish.ParseLinks(*links)
-	if err != nil {
-		return err
+	portfolio := publish.DefaultPortfolioLinks(*baseURL)
+	if *links != "" {
+		parsed, err := publish.ParseLinks(*links)
+		if err != nil {
+			return err
+		}
+		portfolio = parsed
 	}
 
 	// The options are the same either way. Only where the published set comes from differs, so
@@ -110,6 +114,7 @@ func run() error {
 	}
 
 	var report publish.Report
+	var err error
 	if *from != "" {
 		report, err = publish.BuildFile(ctx, *from, *out, opts)
 	} else {

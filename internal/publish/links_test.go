@@ -25,6 +25,15 @@ func TestParseLinksReadsTheCommandLineForm(t *testing.T) {
 	}
 }
 
+func TestDefaultPortfolioLinksNameTheCurrentSite(t *testing.T) {
+	links := publish.DefaultPortfolioLinks("https://divijganjoo.me/verse/")
+	if len(links) != 3 || links[0].URL != "https://divijganjoo.me/" ||
+		links[1].URL != "https://divijganjoo.me/arcadia/" ||
+		links[2].Label != "Verse" || links[2].URL != "https://divijganjoo.me/verse" {
+		t.Fatalf("default links are %+v", links)
+	}
+}
+
 func TestParseLinksTrimsAndSkipsEmptyEntries(t *testing.T) {
 	links, err := publish.ParseLinks("  Studio = https://studio.example , , Notes=https://notes.example ")
 	if err != nil {
