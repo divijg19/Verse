@@ -672,16 +672,16 @@ restore, which records what it replaced.
 
 ---
 
-## The two origins, and one variable for the reader
+## The authoring origin and the reader base URL
 
-Verse has two origins that are easy to confuse:
+Verse uses separate public and authoring addresses:
 
 | Origin        | Used for                                                                               | Set where                                                                                                                                                                                                                               |
 | ------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Authoring** | `/share`, `/s/{token}` private links, `/p/{token}` public submission links             | Derived from each request by `internal/origin`: TLS or `X-Forwarded-Proto` plus a validated host. Optional `VERSE_AUTHOR_BASE_URL` overrides it when a proxy hides the external host.                                                   |
 | **Reader**    | `/w/{id}/`, `sitemap.xml`, `feed.xml`, and the address Copy Link puts on the clipboard | `PUBLIC_BASE_URL` — in the Render dashboard for this manually created service, and as the `PUBLIC_BASE_URL` repository variable in `publish.yml`. The Blueprint declaration in `render.yaml` applies only to Blueprint-linked services. |
 
-There is deliberately **one name** for the reader origin: `PUBLIC_BASE_URL`. The publish workflow
+There is deliberately **one name** for the reader base URL: `PUBLIC_BASE_URL`. The publish workflow
 used to read `PUBLIC_SITE_URL` for the same value, which meant an operator had to keep two settings
 in sync. Rename the GitHub repository variable from `PUBLIC_SITE_URL` to `PUBLIC_BASE_URL` if it is
 still present. CI fails if the old name reappears in tracked configuration.
@@ -844,23 +844,32 @@ The front page points to the **Archive**, the complete index of published works.
 its own reading view. A **Share** link with a down arrow at the bottom of the Archive and work views
 opens `/share/`. From a work view, that link preselects the work.
 
-The brand pill in the corner is the one thing that opens a menu, and that menu points **outward**:
-at the author's other portfolio sites. It is a `<details>` element, so it toggles on click, takes
-focus, and opens on Enter or Space. The site's own pages are linked on the screen.
+The brand pill opens a native portfolio switcher. Its links navigate in the same tab, and the
+current site is marked. The site's own pages are linked on the screen.
 
-The portfolio links are configuration, not markup:
+The built-in switcher destinations are:
+
+| Portfolio | Canonical                         | Operational fallback                               |
+| --------- | --------------------------------- | -------------------------------------------------- |
+| Lys       | `https://divijganjoo.me/`         | none needed                                        |
+| Arcadia   | `https://divijganjoo.me/arcadia/` | `https://arcadia-web.divijganjoo2003.workers.dev/` |
+| Verse     | `https://divijganjoo.me/verse`    | `https://verse.divijganjoo2003.workers.dev/verse/` |
+
+Verse is the current entry. Exegesis and Iris are deferred. The switcher uses canonical
+addresses; the Worker addresses are manual operational fallbacks, not navigation destinations.
+
+The `-links` flag overrides the built-in list:
 
 ```bash
 go run ./cmd/publish -out dist \
-  -base-url https://your-public-origin.example \
-  -links "Studio=https://studio.example,Notes=https://notes.example"
+  -base-url https://divijganjoo.me/verse \
+  -links "Lys=https://divijganjoo.me/"
 ```
 
-`PUBLIC_LINKS` is read when the flag is absent. The list is comma-separated `Label=URL` pairs; a
-label may contain spaces and a URL may not contain a comma. A link with no label, no URL, or a URL
-that is not an `http` or `https` address stops the build rather than producing an empty menu entry.
-With no links configured the pill is a plain link home, because a button that opens nothing is
-worse than a link.
+The list is comma-separated `Label=URL` pairs; a label may contain spaces and a URL may not
+contain a comma. A link with no label, no URL, or a URL that is not an `http` or `https` address
+stops the build rather than producing an empty menu entry. A mounted build adds the active Verse
+entry when the override omits it. A direct render with no links still produces a plain link home.
 
 Each work view and the Share studio offer **Copy Text**, **Copy Link** and **Card Export**. The
 authoring side's Share screen has those three plus separate private and public submission link
@@ -940,7 +949,7 @@ the Share screen; unlike a public link, it grants a limited session rather than 
 
 A private link needs no configuration. It is an authoring-service route, so the URL the author copies
 is built from the origin that served the Share request (scheme from TLS or `X-Forwarded-Proto`, host
-from the request). `PUBLIC_BASE_URL` stays the reader's origin and is used only for the public
+from the request). `PUBLIC_BASE_URL` stays the reader's canonical base URL and is used only for the public
 address that Copy Link puts on the clipboard; pointing it at the reader would make a private link
 404, which is why the two are deliberately kept apart. A malformed request host is refused rather
 than used to build a link.
@@ -985,12 +994,51 @@ The excerpt is rendered by the server, not by the script. The script adds the se
 highlight; the list itself is the complete list of published work whether the script loads or not,
 and it says the same thing either way.
 
-Until the domain decision (D7) lands, `robots.txt` disallows every crawler and every page carries
-`<meta name="robots" content="noindex">`. Deploy on a platform subdomain, not a custom domain.
+The integration preserves the existing `noindex` policy on every reader page, including direct
+Worker responses. Canonical and Open Graph URLs point at the portfolio URL even on the Worker
+origin; 404 pages do not advertise a canonical URL. `/verse/robots.txt` remains in the artifact,
+but only Lys controls the rules in the portfolio host's root `/robots.txt`.
 
 The public site deploys to Cloudflare Workers Static Assets as the Worker `verse`. `wrangler.jsonc`
 is committed, so the deploy never runs Wrangler's interactive setup. The committed `name` must stay
 identical to the Worker name in the Cloudflare dashboard.
+
+### Portfolio gateway contract
+
+| Address or location       | Value                                                        |
+| ------------------------- | ------------------------------------------------------------ |
+| Canonical public base URL | `https://divijganjoo.me/verse`                               |
+| Public mount              | `/verse`                                                     |
+| Worker origin             | `https://verse.divijganjoo2003.workers.dev`                  |
+| Physical artifact         | `dist/index.html`, `dist/w/{id}/index.html`, `dist/assets/…` |
+
+Lys must externally rewrite the exact `/verse` path and `/verse/*` to the stable Worker origin.
+Forward the complete path and query string, using the Worker hostname for upstream TLS and HTTP
+routing. Do not strip the prefix or match unrelated paths such as `/verses`. Pass through the
+status, body, content type, and cache validators, including redirects and real 404s. Keep relative
+`Location` headers relative; if the gateway receives an absolute Worker redirect, map it to the
+public host. Preserve the query on redirects such as `/verse/share?work=…` → `/verse/share/?work=…`.
+The gateway never proxies the authoring service.
+
+The Worker origin is also the manual operational fallback:
+`https://verse.divijganjoo2003.workers.dev/verse/`. It bypasses Lys and remains non-canonical. Do
+not put it in Copy Link, the portfolio switcher, canonical metadata, the feed, or the sitemap; use
+it directly only when the custom domain is unavailable. No automatic fallback exists in the build
+or the authoring service.
+
+Cloudflare's `assets.base_path` mounts the existing artifact. The bare `/verse` redirects once to
+`/verse/`; old unprefixed Worker URLs are no longer served after cutover. The Worker's default
+`Cache-Control: public, max-age=0, must-revalidate` and ETags are suitable for the mutable pages,
+feeds, 404s, and build marker; the CSS and JS URLs include content hashes. Lys must not override
+revalidation or cache an old 404 across publishes. A Verse publication only replaces the Worker
+deployment; Lys continues forwarding the same paths without a rebuild. RSS GUIDs are public
+work URLs, so some feed readers may surface existing entries again when the canonical base changes.
+
+At cutover, enable the mounted Worker and verify its routes before exposing the Lys rewrite.
+Set the GitHub `PUBLIC_BASE_URL` as part of that cutover; the workflow refuses to publish the
+mounted reader with the old base URL. Update the Render `PUBLIC_BASE_URL` once the gateway serves
+the reader, so new Copy Link addresses resolve. The switcher needs no repository variable; its
+destinations are built in.
 
 ### The publish pipeline
 
@@ -1052,27 +1100,27 @@ On the **repository** (GitHub Actions):
 | `CLOUDFLARE_KV_READ_TOKEN`   | a token that can read one key in that namespace |
 | `CLOUDFLARE_API_TOKEN`       | a token that can deploy the Worker              |
 
-| Variable              | What it is                                            |
-| --------------------- | ----------------------------------------------------- |
-| `PUBLIC_BASE_URL`     | the site's own origin, which the sitemap and feed use |
-| `PUBLIC_ARTIFACT_KEY` | the key the published set is stored under             |
+| Variable              | What it is                                                        |
+| --------------------- | ----------------------------------------------------------------- |
+| `PUBLIC_BASE_URL`     | `https://divijganjoo.me/verse` (also set on Render for Copy Link) |
+| `PUBLIC_ARTIFACT_KEY` | the key the published set is stored under                         |
 
 The two Cloudflare tokens are separate because the two sides are separate: the one that writes can
 do nothing but write, and the one that reads can do nothing but read. A single token would mean the
 deployment could overwrite the artifact it is about to build from.
 
-The worker itself still deploys through `bunx wrangler deploy`, and `wrangler.jsonc` is committed so
-the deploy never runs Wrangler's interactive setup.
+The workflow deploys with Wrangler 4.173.1 and compares `verse-build.txt` directly at the mounted
+Worker URL. The fingerprint check does not depend on Lys or its cache.
 
-Preview builds must use the Preview command (`bunx wrangler preview`), not the deploy command.
+Preview builds must use the Preview command (`bunx wrangler@4.173.1 preview`), not the deploy command.
 Previews run against a branch-specific internal script, so `wrangler deploy` reports a misleading
 name mismatch against production.
 
 A manual deploy uses the same committed configuration:
 
 ```bash
-go run ./cmd/publish -from verse-public.json -out dist -base-url https://verse.divijganjoo2003.workers.dev
-bunx wrangler deploy
+go run ./cmd/publish -from verse-public.json -out dist -base-url https://divijganjoo.me/verse
+bunx wrangler@4.173.1 deploy
 ```
 
 Keep the previous `dist/` (or the previous deployment) until the new one has been checked. Rolling

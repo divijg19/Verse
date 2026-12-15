@@ -37,6 +37,7 @@ func Render(works []publictempl.PublicWork, opts Options) (map[string][]byte, er
 		Description: opts.Description,
 		Tagline:     opts.Tagline,
 		BaseURL:     opts.BaseURL,
+		BasePath:    opts.basePath,
 		AssetPath:   assetPath,
 		ScriptPath:  scriptPath,
 		Digest:      opts.Digest,
@@ -81,7 +82,7 @@ func Render(works []publictempl.PublicWork, opts Options) (map[string][]byte, er
 	files[strings.TrimPrefix(scriptPath, "/")] = scriptBytes
 	files["robots.txt"] = robotsTXT()
 
-	if files["search.json"], err = searchJSON(works); err != nil {
+	if files["search.json"], err = searchJSON(site); err != nil {
 		return nil, fmt.Errorf("build search.json: %w", err)
 	}
 	if files["sitemap.xml"], err = sitemapXML(works, opts.BaseURL); err != nil {

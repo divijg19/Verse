@@ -4,14 +4,14 @@ package templ
 // served by the authoring application, and nothing here imports htmx, authoring JavaScript, CSRF
 // helpers, or a database connection.
 //
-// Reader navigation uses visible links in the rails and below the content. Only the author's
-// other portfolio sites are behind the brand menu.
+// Reader navigation uses visible links in the rails and below the content. The author's
+// portfolios are behind the brand menu.
 
 // PublicLayout is the shell every public page is rendered into.
 //
 // The page decides which navigation pill flanks the content, so the rails are a property of
 // where the reader is rather than a property of the template that drew them.
-templ PublicLayout(site PublicSite, page PublicPage, title string, description string, content templ.Component) {
+templ PublicLayout(site PublicSite, page PublicPage, path string, title string, description string, published string, content templ.Component) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -22,10 +22,24 @@ templ PublicLayout(site PublicSite, page PublicPage, title string, description s
 			<meta name="description" content={ description }/>
 			<!-- The digest identifies the published set, independently of the site's build marker. -->
 			<meta name="verse-digest" content={ site.Digest }/>
-			<link rel="stylesheet" href={ site.AssetPath }/>
-			<link rel="alternate" type="application/rss+xml" title={ site.Title } href="/feed.xml"/>
+			if path != "" && site.BaseURL != "" {
+				<link rel="canonical" href={ site.Address(path) }/>
+				<meta property="og:url" content={ site.Address(path) }/>
+				<meta property="og:site_name" content={ site.Title }/>
+				<meta property="og:title" content={ title }/>
+				<meta property="og:description" content={ description }/>
+				<meta name="twitter:card" content="summary"/>
+				if page == PublicPageWork {
+					<meta property="og:type" content="article"/>
+					<meta property="article:published_time" content={ published }/>
+				} else {
+					<meta property="og:type" content="website"/>
+				}
+			}
+			<link rel="stylesheet" href={ site.Path(site.AssetPath) }/>
+			<link rel="alternate" type="application/rss+xml" title={ site.Title } href={ site.Path("/feed.xml") }/>
 			if page == PublicPageArchive || page == PublicPageWork || page == PublicPageShare {
-				<script src={ site.ScriptPath } defer></script>
+				<script src={ site.Path(site.ScriptPath) } defer></script>
 			}
 		</head>
 		<body>
@@ -33,49 +47,49 @@ templ PublicLayout(site PublicSite, page PublicPage, title string, description s
 				<header class="public-header">
 					@brandPill(site)
 				</header>
-				@rail(page, "left")
-				<main class="public-main">
+				@rail(site, page, "left")
+				<main class="public-main" if page == PublicPageArchive {
+					itemscope
+					itemtype="https://schema.org/CollectionPage"
+				}>
 					@content
 				</main>
-				@rail(page, "right")
+				@rail(site, page, "right")
 			</div>
 		</body>
 	</html>
 }
 
-// brandPill is the site's mark, and the only thing on the page that opens a menu.
-//
-// The menu holds the author's other portfolio sites. When there are none, the pill is a plain link
-// home rather than a button that opens nothing.
-//
-// The mechanism is a details element rather than a hover rule or a script. A hover rule cannot be
-// reached by a keyboard and does not survive a touch, and the public build ships no script at all;
-// the details element toggles on click, takes focus, and opens on Enter or Space for free.
+// The native popover provides Escape and outside-press dismissal without reader JavaScript.
 templ brandPill(site PublicSite) {
 	if len(site.Links) == 0 {
-		<a class="brand-pill" href="/">
+		<a class="brand-pill" href={ site.Path("/") }>
 			<span class="brand-pill-name">{ site.Title }</span>
 		</a>
 	} else {
-		<details class="brand">
-			<summary class="brand-pill">
+		<div class="brand">
+			<button class="brand-pill" type="button" popovertarget="portfolio-switcher" aria-label={ site.Title + " portfolio switcher" }>
 				<span class="brand-pill-name">{ site.Title }</span>
 				<span class="brand-caret" aria-hidden="true"></span>
-			</summary>
-			<div class="brand-menu">
-				<p class="brand-menu-heading">Elsewhere</p>
+			</button>
+			<nav class="brand-menu" id="portfolio-switcher" popover="auto" aria-label="Portfolios">
+				<p class="brand-menu-heading">Portfolios</p>
 				<ul class="brand-menu-list">
 					for _, link := range site.Links {
 						<li>
-							<a class="brand-menu-item" href={ link.URL } target="_blank" rel="noopener noreferrer">
+							<a class="brand-menu-item" href={ link.URL } if site.IsCurrentLink(link) {
+								aria-current="location"
+							}>
 								<span class="brand-menu-label">{ link.Label }</span>
-								<span class="brand-menu-host">{ link.URL }</span>
+								if site.IsCurrentLink(link) {
+									<span class="brand-menu-current" aria-hidden="true">Current</span>
+								}
 							</a>
 						</li>
 					}
 				</ul>
-			</div>
-		</details>
+			</nav>
+		</div>
 	}
 }
 
@@ -83,10 +97,10 @@ templ brandPill(site PublicSite) {
 //
 // The pill's arrow points the way its destination lies: the left rail's points left and the right
 // rail's points right, so the arrow describes where the other screen is.
-templ rail(page PublicPage, side string) {
+templ rail(site PublicSite, page PublicPage, side string) {
 	if p, ok := publicRailFor(page, side); ok {
 		<nav class={ railClass(side) } aria-label={ railLabel(side) }>
-			<a class="rail-pill" href={ p.Path }>
+			<a class="rail-pill" href={ site.Path(p.Path) }>
 				<span class="rail-chevron" aria-hidden="true"></span>
 				<span class="rail-label">{ p.Label }</span>
 			</a>
@@ -95,7 +109,7 @@ templ rail(page PublicPage, side string) {
 }
 
 templ PublicIndex(site PublicSite) {
-	@PublicLayout(site, PublicPageHome, site.Title, site.Description, PublicIndexBody(site))
+	@PublicLayout(site, PublicPageHome, "/", site.Title, site.Description, "", PublicIndexBody(site))
 }
 
 // PublicIndexBody is the front screen, and it is the site's only hero.
@@ -108,11 +122,11 @@ templ PublicIndex(site PublicSite) {
 // The screen does not carry the whole archive: it is one click away in the right rail, and a front
 // page that lists everything would be a second copy with a different arrangement.
 templ PublicIndexBody(site PublicSite) {
-	<section class="hero">
-		<h1 class="visually-hidden">{ site.Title }</h1>
+	<section class="hero" itemscope itemtype="https://schema.org/WebSite">
+		<h1 class="visually-hidden" itemprop="name">{ site.Title }</h1>
 		<p class="eyebrow">A literary collection</p>
 		<p class="hero-line">{ site.Tagline }</p>
-		<p class="lede">{ site.Description }</p>
+		<p class="lede" itemprop="description">{ site.Description }</p>
 	</section>
 
 	<section class="listing" aria-labelledby="recent-heading">
@@ -123,7 +137,7 @@ templ PublicIndexBody(site PublicSite) {
 			<ul class="work-grid">
 				for _, work := range site.RecentWorks(3) {
 					<li>
-						<a class="work-card" href={ work.Path }>
+						<a class="work-card" href={ site.Path(work.Path) }>
 							<span class="work-card-title">{ work.Title }</span>
 							<time class="work-card-date" datetime={ work.ISODate() }>{ work.DisplayDate() }</time>
 						</a>
@@ -135,11 +149,11 @@ templ PublicIndexBody(site PublicSite) {
 }
 
 templ PublicArchive(site PublicSite) {
-	@PublicLayout(site, PublicPageArchive, "Archive — "+site.Title, site.Description, PublicArchiveBody(site))
+	@PublicLayout(site, PublicPageArchive, "/archive/", "Archive — "+site.Title, site.Description, "", PublicArchiveBody(site))
 }
 
 templ PublicArchiveBody(site PublicSite) {
-	<h1 class="visually-hidden">Archive</h1>
+	<h1 class="visually-hidden" itemprop="name">Archive</h1>
 	<p class="eyebrow eyebrow--row">
 		<span>Archive</span>
 		if len(site.Works) > 0 {
@@ -159,7 +173,7 @@ templ PublicArchiveBody(site PublicSite) {
 			for _, work := range site.Works {
 				<li class="archive-entry">
 					<div class="work-row">
-						<a class="work-title" href={ work.Path }>{ work.Title }</a>
+						<a class="work-title" href={ site.Path(work.Path) }>{ work.Title }</a>
 						<span class="work-excerpt">{ work.Excerpt }</span>
 						<time datetime={ work.ISODate() }>{ work.DisplayDate() }</time>
 					</div>
@@ -170,25 +184,25 @@ templ PublicArchiveBody(site PublicSite) {
 
 		<section class="archive-feed" aria-labelledby="feed-heading">
 			<h2 class="eyebrow" id="feed-heading">Follow</h2>
-			<p><a href="/feed.xml">RSS feed</a></p>
+			<p><a href={ site.Path("/feed.xml") }>RSS feed</a></p>
 		</section>
-		@shareDescent("/share/")
+		@shareDescent(site.Path("/share/"))
 	}
 }
 
 templ PublicWorkPage(site PublicSite, work PublicWork) {
-	@PublicLayout(site, PublicPageWork, work.Title+" — "+site.Title, work.Excerpt, PublicWorkBody(site, work))
+	@PublicLayout(site, PublicPageWork, work.Path, work.Title+" — "+site.Title, work.Excerpt, work.ISODate(), PublicWorkBody(site, work))
 }
 
 templ PublicWorkBody(site PublicSite, work PublicWork) {
-	<article class="work" data-work data-share-address={ site.Address(work.Path) }>
-		<h1>{ work.Title }</h1>
-		<p class="meta"><time datetime={ work.ISODate() }>{ work.DisplayDate() }</time></p>
+	<article class="work" data-work data-share-address={ site.Address(work.Path) } itemscope itemtype="https://schema.org/CreativeWork">
+		<h1 itemprop="name">{ work.Title }</h1>
+		<p class="meta"><time datetime={ work.ISODate() } itemprop="datePublished">{ work.DisplayDate() }</time></p>
 		<div class="poem">{ work.Body() }</div>
 	</article>
 	<section class="work-colophon" aria-label="Share this work">
 		@readerShareActions()
-		@shareDescent(work.SharePath())
+		@shareDescent(site.Path(work.SharePath()))
 	</section>
 }
 
@@ -208,7 +222,7 @@ templ readerShareActions() {
 }
 
 templ PublicShare(site PublicSite) {
-	@PublicLayout(site, PublicPageShare, "Share — "+site.Title, "Share a published work from Verse.", PublicShareBody(site))
+	@PublicLayout(site, PublicPageShare, "/share/", "Share — "+site.Title, "Share a published work from Verse.", "", PublicShareBody(site))
 }
 
 templ PublicShareBody(site PublicSite) {
@@ -226,10 +240,10 @@ templ PublicShareBody(site PublicSite) {
 				<select id="studio-work">
 					<option value="">Select a work</option>
 					for _, work := range site.Works {
-						<option value={ work.ID } data-work-path={ work.Path }>{ work.Title }</option>
+						<option value={ work.ID } data-work-path={ site.Path(work.Path) }>{ work.Title }</option>
 					}
 				</select>
-				<a class="studio-return" data-studio-return href="/archive/">Back to archive</a>
+				<a class="studio-return" data-studio-return href={ site.Path("/archive/") }>Back to archive</a>
 				<button type="button" class="share-action" data-studio-retry hidden>Retry</button>
 			</div>
 			<figure class="studio-preview" data-studio-preview hidden>
@@ -237,13 +251,13 @@ templ PublicShareBody(site PublicSite) {
 				<figcaption>Card preview · 1200 × 630 PNG. Long works may be excerpted on the card.</figcaption>
 			</figure>
 			@readerShareActions()
-			<noscript><p>Sharing tools require JavaScript. <a href="/archive/">Browse published works</a> to open a poem and select its text or copy its address.</p></noscript>
+			<noscript><p>Sharing tools require JavaScript. <a href={ site.Path("/archive/") }>Browse published works</a> to open a poem and select its text or copy its address.</p></noscript>
 		}
 	</section>
 }
 
 templ PublicNotFound(site PublicSite) {
-	@PublicLayout(site, PublicPageMissing, "Not found — "+site.Title, site.Description, PublicNotFoundBody(site))
+	@PublicLayout(site, PublicPageMissing, "", "Not found — "+site.Title, site.Description, "", PublicNotFoundBody(site))
 }
 
 templ PublicNotFoundBody(site PublicSite) {

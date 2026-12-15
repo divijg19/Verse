@@ -215,7 +215,7 @@ func TestShareEndpointRejectsAMalformedReaderOrigin(t *testing.T) {
 func TestShareEndpointUsesTheReaderOrigin(t *testing.T) {
 	connectTestDB(t)
 	truncatePoems(t)
-	t.Setenv("PUBLIC_BASE_URL", "https://reader.example")
+	t.Setenv("PUBLIC_BASE_URL", "https://divijganjoo.me/verse/")
 
 	id := insertPoem(t, "A Public Work\n\nIts body.")
 	if err := services.PublishPoem(t.Context(), id); err != nil {
@@ -235,7 +235,7 @@ func TestShareEndpointUsesTheReaderOrigin(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &data); err != nil {
 		t.Fatal(err)
 	}
-	if want := "https://reader.example/w/" + id + "/"; data.Address != want {
+	if want := "https://divijganjoo.me/verse/w/" + id + "/"; data.Address != want {
 		t.Errorf("public address = %q, want %q", data.Address, want)
 	}
 }

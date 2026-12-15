@@ -7,6 +7,19 @@ import (
 	publictempl "github.com/divijg19/Verse/templ"
 )
 
+// DefaultPortfolioLinks are the switcher destinations when the build is not given an override.
+//
+// The current site is part of the list rather than added by the template, so the menu can mark it
+// as current without knowing which host the build is for. The Worker origin is an operational
+// fallback, not a switcher destination.
+func DefaultPortfolioLinks(baseURL string) []publictempl.PublicLink {
+	return []publictempl.PublicLink{
+		{Label: "Lys", URL: "https://divijganjoo.me/"},
+		{Label: "Arcadia", URL: "https://divijganjoo.me/arcadia/"},
+		{Label: "Verse", URL: strings.TrimRight(baseURL, "/")},
+	}
+}
+
 // ParseLinks reads the portfolio link list from its command-line form.
 //
 // The format is a comma-separated list of Label=URL pairs:

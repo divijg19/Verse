@@ -7,6 +7,7 @@
   },
   "assets": {
     "directory": "./dist",
+    "base_path": "/verse",
     "not_found_handling": "404-page",
   },
   "previews": {},

@@ -65,14 +65,7 @@ func (w PublicWork) Body() string {
 	return presenters.BodyWithoutTitle(w.Content)
 }
 
-// PublicLink is one destination outside this site.
-//
-// The reader's brand pill opens a menu of these: the other corners of the author's portfolio
-// ecosystem. They are data rather than markup so that filling the menu in is a build flag and not
-// a template edit, and so that a build with no external destinations produces no empty menu.
-//
-// The site never links to these internally. The reader's own navigation lives on the screen, in the
-// rails beside the content, and the pill is for leaving.
+// PublicLink is a configured portfolio switcher destination.
 type PublicLink struct {
 	// Label is the text on the menu entry.
 	Label string
@@ -150,6 +143,7 @@ type PublicSite struct {
 	Description string
 	Tagline     string
 	BaseURL     string
+	BasePath    string
 	AssetPath   string
 	ScriptPath  string
 	Works       []PublicWork
@@ -161,17 +155,22 @@ type PublicSite struct {
 	// reader can see has changed without keeping a list of its own.
 	Digest string
 
-	// Links are the destinations outside this site, shown in the brand pill's menu.
+	// Links are the destinations shown in the brand pill's menu.
 	Links []PublicLink
 }
 
-// Address returns the absolute address of a path on this site.
-//
-// The archive carries this in a data attribute rather than as visible text, because the rooted path
-// is what the site uses for itself and the absolute address is what the reader needs in order to
-// send a work to somebody else.
+// Address returns the canonical URL of an application-relative path.
 func (s PublicSite) Address(path string) string {
 	return strings.TrimRight(s.BaseURL, "/") + path
+}
+
+// Path mounts an application-relative path without changing its artifact location.
+func (s PublicSite) Path(path string) string {
+	return s.BasePath + path
+}
+
+func (s PublicSite) IsCurrentLink(link PublicLink) bool {
+	return strings.TrimRight(link.URL, "/") == strings.TrimRight(s.BaseURL, "/")
 }
 
 // PublishedOrder compares two works by the order a reader met them in.
