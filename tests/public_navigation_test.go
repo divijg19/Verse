@@ -230,7 +230,7 @@ func TestPublicBrandPillHoldsExternalSitesOnly(t *testing.T) {
 	)
 
 	// The site's own pages are not in the menu.
-	for _, internal := range []string{`href="/archive/"`} {
+	for _, internal := range []string{`href="/archive"`} {
 		if menu := between(body, `<nav class="brand-menu"`, `</nav>`); strings.Contains(menu, internal) {
 			t.Errorf("the brand menu links to the site's own page %q; the rails carry those", internal)
 		}
@@ -295,12 +295,12 @@ func TestPublicReaderNavigationAndSharingActions(t *testing.T) {
 		Title:   "Verse",
 		BaseURL: "https://verse.test",
 		Works: []views.PublicWork{
-			{ID: "a", Path: "/w/a/", Title: "The First Work", PublishedAt: fixedPublicTime(3)},
+			{ID: "a", Path: "/w/a", Title: "The First Work", PublishedAt: fixedPublicTime(3)},
 		},
 	}
 
 	archive := renderComponent(t, views.PublicArchive(site))
-	assertContainsAll(t, archive, `class="archive-entry"`, `class="work-title" href="/w/a/"`, `href="/share/"`, `<a href="/feed.xml">RSS feed</a>`)
+	assertContainsAll(t, archive, `class="archive-entry"`, `class="work-title" href="/w/a"`, `href="/share"`, `<a href="/feed.xml">RSS feed</a>`)
 	assertContainsAll(t, archive, `id="archive-results"`, `aria-controls="archive-results" hidden`, `Show more results`)
 	if strings.Contains(archive, `data-share-action=`) {
 		t.Error("archive rows must not have share buttons")
@@ -308,8 +308,8 @@ func TestPublicReaderNavigationAndSharingActions(t *testing.T) {
 
 	body := renderComponent(t, views.PublicWorkPage(site, site.Works[0]))
 	assertContainsAll(t, body,
-		`data-share-address="https://verse.test/w/a/"`,
-		`href="/share/?work=a"`,
+		`data-share-address="https://verse.test/w/a"`,
+		`href="/share?work=a"`,
 		`data-share-action="text"`,
 		`data-share-action="link"`,
 		`data-share-action="card"`,
@@ -318,7 +318,7 @@ func TestPublicReaderNavigationAndSharingActions(t *testing.T) {
 		`>Card Export</button>`,
 	)
 	share := renderComponent(t, views.PublicShare(site))
-	assertContainsAll(t, share, `data-work-path="/w/a/"`, `data-studio-preview`, `<noscript>`, `href="/archive/"`)
+	assertContainsAll(t, share, `data-work-path="/w/a"`, `data-studio-preview`, `<noscript>`, `href="/archive"`)
 }
 
 // TestPublicHomeShowsATeaserAndTheArchiveShowsEverything checks that the front page stays a teaser
@@ -326,10 +326,10 @@ func TestPublicReaderNavigationAndSharingActions(t *testing.T) {
 func TestPublicHomeShowsATeaserAndTheArchiveShowsEverything(t *testing.T) {
 	// The dates decide the teaser: Work Four is newest and Work One oldest.
 	works := []views.PublicWork{
-		{ID: "a", Path: "/w/a/", Title: "Work One", PublishedAt: fixedPublicTime(1)},
-		{ID: "b", Path: "/w/b/", Title: "Work Two", PublishedAt: fixedPublicTime(2)},
-		{ID: "c", Path: "/w/c/", Title: "Work Three", PublishedAt: fixedPublicTime(3)},
-		{ID: "d", Path: "/w/d/", Title: "Work Four", PublishedAt: fixedPublicTime(4)},
+		{ID: "a", Path: "/w/a", Title: "Work One", PublishedAt: fixedPublicTime(1)},
+		{ID: "b", Path: "/w/b", Title: "Work Two", PublishedAt: fixedPublicTime(2)},
+		{ID: "c", Path: "/w/c", Title: "Work Three", PublishedAt: fixedPublicTime(3)},
+		{ID: "d", Path: "/w/d", Title: "Work Four", PublishedAt: fixedPublicTime(4)},
 	}
 	site := views.PublicSite{Title: "Verse", BaseURL: "https://verse.test", Works: works}
 

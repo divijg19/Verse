@@ -26,7 +26,7 @@ func at(hour int) time.Time {
 func work(id string, publishedAt time.Time) publictempl.PublicWork {
 	return publictempl.PublicWork{
 		ID:          id,
-		Path:        "/w/" + id + "/",
+		Path:        "/w/" + id,
 		Title:       id,
 		Content:     id,
 		PublishedAt: publishedAt,

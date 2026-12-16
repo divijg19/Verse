@@ -175,17 +175,12 @@ a:hover {
   color: var(--ink);
   text-decoration: none;
   cursor: pointer;
-  list-style: none;
   transition:
     border-color 160ms ease,
     background-color 160ms ease,
     color 160ms ease,
     transform 160ms ease,
     box-shadow 160ms ease;
-}
-
-.brand-pill::-webkit-details-marker {
-  display: none;
 }
 
 .brand-pill:hover {

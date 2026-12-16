@@ -151,8 +151,9 @@ them.
 ## Origins
 
 The authoring origin is derived per request by `internal/origin` and can be overridden with the
-configured `VERSE_AUTHOR_BASE_URL` when a proxy hides the external host. The reader origin is
-`PUBLIC_BASE_URL`, used only for the public work address and the sitemap/feed. Both the authoring
+configured `VERSE_AUTHOR_BASE_URL` when a proxy hides the external host. The reader base URL is
+`PUBLIC_BASE_URL` (origin plus the optional `/verse` mount), used only for the public work address
+and the sitemap/feed. Both the authoring
 service and publish workflow use the same `PUBLIC_BASE_URL` name. Request-derived hosts must be
 ASCII; punycode A-labels such as `xn--r8jz45g.xn--zckzah` are accepted, while U-labels are refused.
 An operator-supplied `VERSE_AUTHOR_BASE_URL` should likewise be an A-label: that path currently

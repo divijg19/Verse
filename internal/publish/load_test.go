@@ -110,8 +110,8 @@ func TestLoadRejectsAnIncompleteOrAmbiguousSet(t *testing.T) {
 		if works[0].Title != "Untitled" {
 			t.Errorf("title = %q, want %q", works[0].Title, "Untitled")
 		}
-		if works[0].Path != "/w/a/" {
-			t.Errorf("path = %q, want %q", works[0].Path, "/w/a/")
+		if works[0].Path != "/w/a" {
+			t.Errorf("path = %q, want %q", works[0].Path, "/w/a")
 		}
 	})
 }

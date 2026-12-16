@@ -72,7 +72,8 @@ func Render(works []publictempl.PublicWork, opts Options) (map[string][]byte, er
 	}
 
 	for _, work := range works {
-		name := strings.TrimPrefix(work.Path, "/") + "index.html"
+		// The public path is slashless; the artifact stays directory-backed.
+		name := strings.TrimPrefix(work.Path, "/") + "/index.html"
 		if err := add(name, publictempl.PublicWorkPage(site, work)); err != nil {
 			return nil, err
 		}

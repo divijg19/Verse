@@ -85,7 +85,7 @@ func ShareWorkHandler(w http.ResponseWriter, r *http.Request) {
 	baseURL := shareAddress()
 	address := ""
 	if state.Published && baseURL != "" {
-		address = baseURL + "/w/" + poem.ID + "/"
+		address = baseURL + "/w/" + poem.ID
 	}
 	publicAddressConfigured := baseURL != ""
 

@@ -20,7 +20,7 @@ type PublicWork struct {
 	// ID is the stable identifier from the database.
 	ID string
 
-	// Path is the public route, always rooted and always ending in a slash.
+	// Path is the public route, always rooted and never ending in a slash.
 	Path string
 
 	// Title is the first non-blank line of the work, or "Untitled" when the work has no such line.
@@ -49,7 +49,7 @@ func (w PublicWork) ISODate() string {
 
 // SharePath opens the studio with this work selected.
 func (w PublicWork) SharePath() string {
-	return "/share/?work=" + url.QueryEscape(w.ID)
+	return "/share?work=" + url.QueryEscape(w.ID)
 }
 
 // Body returns the work without its title line.
@@ -119,13 +119,13 @@ type PublicRail struct {
 func publicRails(page PublicPage) (left *PublicRail, right *PublicRail) {
 	switch page {
 	case PublicPageHome:
-		return nil, &PublicRail{Label: "Archive", Path: "/archive/"}
+		return nil, &PublicRail{Label: "Archive", Path: "/archive"}
 	case PublicPageArchive:
 		return &PublicRail{Label: "Home", Path: "/"}, nil
 	case PublicPageWork:
-		return nil, &PublicRail{Label: "Archive", Path: "/archive/"}
+		return nil, &PublicRail{Label: "Archive", Path: "/archive"}
 	case PublicPageShare:
-		return &PublicRail{Label: "Archive", Path: "/archive/"}, nil
+		return &PublicRail{Label: "Archive", Path: "/archive"}, nil
 	case PublicPageMissing:
 		return nil, &PublicRail{Label: "Home", Path: "/"}
 	default:
@@ -161,11 +161,27 @@ type PublicSite struct {
 
 // Address returns the canonical URL of an application-relative path.
 func (s PublicSite) Address(path string) string {
-	return strings.TrimRight(s.BaseURL, "/") + path
+	parsed, err := url.Parse(s.BaseURL)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return s.Path(path)
+	}
+	parsed.Path = s.Path(path)
+	parsed.RawQuery = ""
+	parsed.Fragment = ""
+	return parsed.String()
 }
 
 // Path mounts an application-relative path without changing its artifact location.
+//
+// The mount root itself has no trailing slash: the reader's home is /verse, not /verse/. A
+// directory-backed artifact serves it, but the public URL is the slashless form.
 func (s PublicSite) Path(path string) string {
+	if path == "/" {
+		if s.BasePath == "" {
+			return "/"
+		}
+		return s.BasePath
+	}
 	return s.BasePath + path
 }
 

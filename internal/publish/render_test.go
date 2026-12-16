@@ -23,7 +23,7 @@ func sampleWorks() []publictempl.PublicWork {
 	return []publictempl.PublicWork{
 		{
 			ID:          "11111111-1111-1111-1111-111111111111",
-			Path:        "/w/11111111-1111-1111-1111-111111111111/",
+			Path:        "/w/11111111-1111-1111-1111-111111111111",
 			Title:       "The First Work",
 			Content:     "The First Work\n\nA body that belongs to the first.",
 			Excerpt:     "The First Work A body that belongs to the first.",
@@ -31,7 +31,7 @@ func sampleWorks() []publictempl.PublicWork {
 		},
 		{
 			ID:          "22222222-2222-2222-2222-222222222222",
-			Path:        "/w/22222222-2222-2222-2222-222222222222/",
+			Path:        "/w/22222222-2222-2222-2222-222222222222",
 			Title:       "The Second Work",
 			Content:     "The Second Work\n\nA body that belongs to the second.",
 			Excerpt:     "The Second Work A body that belongs to the second.",
@@ -95,7 +95,7 @@ func TestRenderSeparatesBrowsingReadingAndSharing(t *testing.T) {
 		t.Error("the build emits an authoring-style library")
 	}
 	archive := string(files["archive/index.html"])
-	if strings.Contains(archive, `data-share-action=`) || !strings.Contains(archive, `href="/share/"`) {
+	if strings.Contains(archive, `data-share-action=`) || !strings.Contains(archive, `href="/share"`) {
 		t.Error("the archive should link to Share without any row actions")
 	}
 	share := string(files["share/index.html"])
@@ -103,7 +103,7 @@ func TestRenderSeparatesBrowsingReadingAndSharing(t *testing.T) {
 		t.Error("Share must have one action group")
 	}
 	for _, work := range sampleWorks() {
-		page := string(files[strings.TrimPrefix(work.Path, "/")+"index.html"])
+		page := string(files[strings.TrimPrefix(work.Path, "/")+"/index.html"])
 		if strings.Count(page, `data-share-action=`) != 3 ||
 			!strings.Contains(page, `href="`+work.SharePath()+`"`) ||
 			!strings.Contains(page, `data-share-address="https://verse.test`+work.Path+`"`) {
@@ -114,7 +114,7 @@ func TestRenderSeparatesBrowsingReadingAndSharing(t *testing.T) {
 		}
 	}
 	sitemap := string(files["sitemap.xml"])
-	if !strings.Contains(sitemap, "https://verse.test/archive/") || !strings.Contains(sitemap, "https://verse.test/share/") {
+	if !strings.Contains(sitemap, "https://verse.test/archive") || !strings.Contains(sitemap, "https://verse.test/share") {
 		t.Errorf("the sitemap is missing reader routes: %s", sitemap)
 	}
 }
@@ -138,7 +138,7 @@ func TestRenderEscapesHostileContent(t *testing.T) {
 	hostile := `"><script>alert(1)</script>`
 	works := []publictempl.PublicWork{{
 		ID:          "33333333-3333-3333-3333-333333333333",
-		Path:        "/w/33333333-3333-3333-3333-333333333333/",
+		Path:        "/w/33333333-3333-3333-3333-333333333333",
 		Title:       hostile,
 		Content:     hostile + "\n\n" + `"><img src=x onerror=alert(1)>`,
 		Excerpt:     hostile,
@@ -198,7 +198,7 @@ func TestSearchIndexIsTrimmed(t *testing.T) {
 	long := strings.Repeat("word ", 100)
 	works := []publictempl.PublicWork{{
 		ID:          "44444444-4444-4444-4444-444444444444",
-		Path:        "/w/44444444-4444-4444-4444-444444444444/",
+		Path:        "/w/44444444-4444-4444-4444-444444444444",
 		Title:       "A Long Work",
 		Content:     "A Long Work\n\n" + long,
 		Excerpt:     strings.Repeat("word ", 40),
@@ -246,9 +246,9 @@ func TestSitemapAndFeedUseTheConfiguredBase(t *testing.T) {
 
 	sitemap := string(files["sitemap.xml"])
 	for _, want := range []string{
-		"https://verse.test/",
-		"https://verse.test/archive/",
-		"https://verse.test/w/11111111-1111-1111-1111-111111111111/",
+		"https://verse.test",
+		"https://verse.test/archive",
+		"https://verse.test/w/11111111-1111-1111-1111-111111111111",
 		"<lastmod>2026-03-03</lastmod>",
 	} {
 		if !strings.Contains(sitemap, want) {
@@ -259,7 +259,7 @@ func TestSitemapAndFeedUseTheConfiguredBase(t *testing.T) {
 	feed := string(files["feed.xml"])
 	for _, want := range []string{
 		"<title>The First Work</title>",
-		"https://verse.test/w/11111111-1111-1111-1111-111111111111/",
+		"https://verse.test/w/11111111-1111-1111-1111-111111111111",
 		"<pubDate>Tue, 03 Mar 2026 12:00:00 +0000</pubDate>",
 	} {
 		if !strings.Contains(feed, want) {
@@ -309,7 +309,7 @@ func TestValidateRejectsLeaksAndBrokenLinks(t *testing.T) {
 	t.Run("broken internal link", func(t *testing.T) {
 		files := copyFiles(base)
 		files["index.html"] = bytes.ReplaceAll(files["index.html"],
-			[]byte(`href="/archive/"`), []byte(`href="/missing/"`))
+			[]byte(`href="/archive"`), []byte(`href="/missing"`))
 		if err := publish.Validate(files, "https://verse.test"); err == nil {
 			t.Fatal("validation accepted a broken internal link")
 		}
