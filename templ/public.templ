@@ -149,7 +149,7 @@ templ PublicIndexBody(site PublicSite) {
 }
 
 templ PublicArchive(site PublicSite) {
-	@PublicLayout(site, PublicPageArchive, "/archive/", "Archive — "+site.Title, site.Description, "", PublicArchiveBody(site))
+	@PublicLayout(site, PublicPageArchive, "/archive", "Archive — "+site.Title, site.Description, "", PublicArchiveBody(site))
 }
 
 templ PublicArchiveBody(site PublicSite) {
@@ -186,7 +186,7 @@ templ PublicArchiveBody(site PublicSite) {
 			<h2 class="eyebrow" id="feed-heading">Follow</h2>
 			<p><a href={ site.Path("/feed.xml") }>RSS feed</a></p>
 		</section>
-		@shareDescent(site.Path("/share/"))
+		@shareDescent(site.Path("/share"))
 	}
 }
 
@@ -222,7 +222,7 @@ templ readerShareActions() {
 }
 
 templ PublicShare(site PublicSite) {
-	@PublicLayout(site, PublicPageShare, "/share/", "Share — "+site.Title, "Share a published work from Verse.", "", PublicShareBody(site))
+	@PublicLayout(site, PublicPageShare, "/share", "Share — "+site.Title, "Share a published work from Verse.", "", PublicShareBody(site))
 }
 
 templ PublicShareBody(site PublicSite) {
@@ -243,7 +243,7 @@ templ PublicShareBody(site PublicSite) {
 						<option value={ work.ID } data-work-path={ site.Path(work.Path) }>{ work.Title }</option>
 					}
 				</select>
-				<a class="studio-return" data-studio-return href={ site.Path("/archive/") }>Back to archive</a>
+				<a class="studio-return" data-studio-return href={ site.Path("/archive") }>Back to archive</a>
 				<button type="button" class="share-action" data-studio-retry hidden>Retry</button>
 			</div>
 			<figure class="studio-preview" data-studio-preview hidden>
@@ -251,7 +251,7 @@ templ PublicShareBody(site PublicSite) {
 				<figcaption>Card preview · 1200 × 630 PNG. Long works may be excerpted on the card.</figcaption>
 			</figure>
 			@readerShareActions()
-			<noscript><p>Sharing tools require JavaScript. <a href={ site.Path("/archive/") }>Browse published works</a> to open a poem and select its text or copy its address.</p></noscript>
+			<noscript><p>Sharing tools require JavaScript. <a href={ site.Path("/archive") }>Browse published works</a> to open a poem and select its text or copy its address.</p></noscript>
 		}
 	</section>
 }

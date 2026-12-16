@@ -235,7 +235,7 @@ func TestShareEndpointUsesTheReaderOrigin(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &data); err != nil {
 		t.Fatal(err)
 	}
-	if want := "https://divijganjoo.me/verse/w/" + id + "/"; data.Address != want {
+	if want := "https://divijganjoo.me/verse/w/" + id; data.Address != want {
 		t.Errorf("public address = %q, want %q", data.Address, want)
 	}
 }
@@ -347,7 +347,7 @@ func TestPublicArchiveCarriesNoBodyText(t *testing.T) {
 		BaseURL: "https://verse.test",
 		Works: []views.PublicWork{{
 			ID:          "a",
-			Path:        "/w/a/",
+			Path:        "/w/a",
 			Title:       "A Shared Work",
 			Content:     "A Shared Work\n\n" + body,
 			PublishedAt: fixedPublicTime(3),

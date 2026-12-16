@@ -201,7 +201,7 @@ func publicWorks(sources []source) []publictempl.PublicWork {
 
 		works = append(works, publictempl.PublicWork{
 			ID:          s.ID,
-			Path:        "/w/" + url.PathEscape(s.ID) + "/",
+			Path:        "/w/" + url.PathEscape(s.ID),
 			Title:       title,
 			Content:     s.Content,
 			Excerpt:     excerpt(s.Content),

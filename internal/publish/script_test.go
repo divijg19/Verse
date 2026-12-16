@@ -18,7 +18,7 @@ func TestReaderOnlyLoadsScriptOnInteractivePages(t *testing.T) {
 		want int
 	}{
 		{"index.html", 0}, {"404.html", 0}, {"archive/index.html", 1}, {"share/index.html", 1},
-		{strings.TrimPrefix(sampleWorks()[0].Path, "/") + "index.html", 1},
+		{strings.TrimPrefix(sampleWorks()[0].Path, "/") + "/index.html", 1},
 	} {
 		if body, ok := files[page.name]; !ok || strings.Count(string(body), "<script") != page.want {
 			t.Errorf("%s must exist and carry %d scripts", page.name, page.want)

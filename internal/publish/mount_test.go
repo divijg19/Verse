@@ -27,14 +27,14 @@ func TestMountedReaderUsesCanonicalURLsAndRootArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, needles := range map[string][]string{
-		"index.html":         {`href="/verse/archive/"`, `href="/verse/assets/`, `rel="canonical" href="` + base + `/"`, `aria-current="location"`, `href="https://divijganjoo.me/arcadia/"`},
-		"404.html":           {`href="/verse/"`, `href="/verse/assets/`},
-		"archive/index.html": {`href="/verse` + work.Path + `"`, `href="/verse/share/"`, `href="/verse/feed.xml"`, `src="/verse/assets/`},
-		"share/index.html":   {`data-work-path="/verse` + work.Path + `"`, `href="/verse/archive/"`, `rel="canonical" href="` + base + `/share/"`},
+		"index.html":         {`href="/verse/archive"`, `href="/verse/assets/`, `rel="canonical" href="` + base + `"`, `aria-current="location"`, `href="https://divijganjoo.me/arcadia/"`},
+		"404.html":           {`href="/verse"`, `href="/verse/assets/`},
+		"archive/index.html": {`href="/verse` + work.Path + `"`, `href="/verse/share"`, `href="/verse/feed.xml"`, `src="/verse/assets/`},
+		"share/index.html":   {`data-work-path="/verse` + work.Path + `"`, `href="/verse/archive"`, `rel="canonical" href="` + base + `/share"`},
 		"search.json":        {`"path": "/verse` + work.Path + `"`},
 		"sitemap.xml":        {`<loc>` + base + work.Path + `</loc>`},
 		"feed.xml":           {`<link>` + base + work.Path + `</link>`},
-		strings.TrimPrefix(work.Path, "/") + "index.html": {
+		strings.TrimPrefix(work.Path, "/") + "/index.html": {
 			`href="/verse` + work.SharePath() + `"`,
 			`data-share-address="` + base + work.Path + `"`,
 			`property="og:url" content="` + base + work.Path + `"`,
@@ -55,12 +55,18 @@ func TestMountedReaderUsesCanonicalURLsAndRootArtifacts(t *testing.T) {
 			t.Errorf("unexpected physical mount in %s", name)
 		}
 	}
-	for _, broken := range []string{"/archive/", "/verse/verse/archive/", "/verse/../archive/"} {
+	for _, broken := range []string{"/archive", "/verse/archive/", "/verse/verse/archive", "/verse/../archive"} {
 		changed := copyFiles(files)
-		changed["index.html"] = bytes.ReplaceAll(files["index.html"], []byte(`href="/verse/archive/"`), []byte(`href="`+broken+`"`))
+		changed["index.html"] = bytes.ReplaceAll(files["index.html"], []byte(`href="/verse/archive"`), []byte(`href="`+broken+`"`))
 		if err := publish.Validate(changed, base); err == nil {
 			t.Errorf("validation accepted %q", broken)
 		}
+	}
+
+	slashedHome := copyFiles(files)
+	slashedHome["404.html"] = bytes.ReplaceAll(files["404.html"], []byte(`href="/verse"`), []byte(`href="/verse/"`))
+	if err := publish.Validate(slashedHome, base); err == nil {
+		t.Error("validation accepted a trailing slash on the mount root")
 	}
 }
 

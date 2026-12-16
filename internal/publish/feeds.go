@@ -21,9 +21,9 @@ type sitemapURL struct {
 
 func sitemapXML(works []publictempl.PublicWork, baseURL string) ([]byte, error) {
 	urls := []sitemapURL{
-		{Loc: joinBaseURL(baseURL, "/")},
-		{Loc: joinBaseURL(baseURL, "/archive/")},
-		{Loc: joinBaseURL(baseURL, "/share/")},
+		{Loc: joinBaseURL(baseURL, "")},
+		{Loc: joinBaseURL(baseURL, "/archive")},
+		{Loc: joinBaseURL(baseURL, "/share")},
 	}
 	for _, work := range works {
 		urls = append(urls, sitemapURL{
@@ -81,7 +81,7 @@ func feedXML(works []publictempl.PublicWork, baseURL, title, description string)
 		Version: "2.0",
 		Channel: rssChannel{
 			Title:       title,
-			Link:        joinBaseURL(baseURL, "/"),
+			Link:        joinBaseURL(baseURL, ""),
 			Description: description,
 			Language:    "en",
 			Items:       items,

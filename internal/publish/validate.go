@@ -231,7 +231,7 @@ func scanJSON(name string, body []byte, ownHost string, opts Options, files map[
 	}
 
 	for _, entry := range index.Entries {
-		if !strings.HasPrefix(entry.Path, opts.basePath+"/w/") || !strings.HasSuffix(entry.Path, "/") {
+		if !strings.HasPrefix(entry.Path, opts.basePath+"/w/") || strings.HasSuffix(entry.Path, "/") {
 			return fmt.Errorf("%s contains the unexpected public path %q", name, entry.Path)
 		}
 		if err := checkPublicURL(name, entry.Path, ownHost); err != nil {
@@ -272,7 +272,7 @@ func scanXML(name string, body []byte, ownHost string, opts Options, files map[s
 				return err
 			}
 			if opts.basePath != "" {
-				if !strings.HasPrefix(value, opts.BaseURL+"/") {
+				if !underBase(value, opts.BaseURL) {
 					return fmt.Errorf("%s contains noncanonical URL %q", name, value)
 				}
 				if err := checkMountedLink(name, value, files, opts, false); err != nil {
@@ -371,7 +371,7 @@ func validateLinks(name string, body []byte, files map[string][]byte, opts Optio
 			for _, attr := range node.Attr {
 				if opts.basePath != "" {
 					canonical := (identity && attr.Key == "href") || (openGraphURL && attr.Key == "content") || attr.Key == "data-share-address"
-					if canonical && !strings.HasPrefix(attr.Val, opts.BaseURL+"/") {
+					if canonical && !underBase(attr.Val, opts.BaseURL) {
 						return fmt.Errorf("%s contains noncanonical URL %q", name, attr.Val)
 					}
 					if canonical || attr.Key == "href" || attr.Key == "src" || attr.Key == "data-work-path" {
@@ -426,15 +426,30 @@ func checkMountedLink(name, ref string, files map[string][]byte, opts Options, p
 	}
 	parsed, err := url.Parse(ref)
 	if err != nil || parsed.RawPath != "" ||
-		((parsed.Scheme != "" || parsed.Host != "") && !strings.HasPrefix(ref, opts.BaseURL+"/")) ||
-		!strings.HasPrefix(parsed.Path, opts.basePath+"/") || path.Clean(parsed.Path) != strings.TrimSuffix(parsed.Path, "/") {
+		((parsed.Scheme != "" || parsed.Host != "") && !underBase(ref, opts.BaseURL)) ||
+		!underBase(parsed.Path, opts.basePath) ||
+		path.Clean(parsed.Path) != strings.TrimSuffix(parsed.Path, "/") {
 		return fmt.Errorf("%s links outside the public mount: %q", name, ref)
 	}
-	target, _ := resolveLink(name, strings.TrimPrefix(parsed.Path, opts.basePath))
+	if parsed.Path != "/" && strings.HasSuffix(parsed.Path, "/") {
+		return fmt.Errorf("%s uses a trailing slash in %q; public routes are slashless", name, ref)
+	}
+	rest := strings.TrimPrefix(parsed.Path, opts.basePath)
+	var target string
+	if rest == "" {
+		target = "index.html"
+	} else {
+		target, _ = resolveLink(name, rest)
+	}
 	if _, exists := files[target]; !exists {
 		return fmt.Errorf("%s links to %q, which resolves to %q and is not in the build", name, ref, target)
 	}
 	return nil
+}
+
+// underBase reports whether value is base itself or a path below it.
+func underBase(value, base string) bool {
+	return value == base || strings.HasPrefix(value, base+"/")
 }
 
 func skipLink(ref string) bool {
@@ -456,8 +471,8 @@ func skipLink(ref string) bool {
 
 // resolveLink maps a reference in one output file to the output map key it must name.
 //
-// The public site uses rooted paths with trailing slashes, and every directory route is backed by an
-// index.html. Resolving rather than string-matching is what makes `/archive/` and
+// The public site uses rooted, slashless paths, and every directory route is backed by an
+// index.html. Resolving rather than string-matching is what makes `/archive` and
 // `/archive/index.html` the same answer, so a template can use the readable form.
 func resolveLink(from, ref string) (string, bool) {
 	if i := strings.IndexAny(ref, "?#"); i >= 0 {
