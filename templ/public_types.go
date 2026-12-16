@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/divijg19/Verse/internal/presenters"
@@ -183,10 +182,6 @@ func (s PublicSite) Path(path string) string {
 		return s.BasePath
 	}
 	return s.BasePath + path
-}
-
-func (s PublicSite) IsCurrentLink(link PublicLink) bool {
-	return strings.TrimRight(link.URL, "/") == strings.TrimRight(s.BaseURL, "/")
 }
 
 // PublishedOrder compares two works by the order a reader met them in.

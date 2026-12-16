@@ -11,7 +11,7 @@ package templ
 //
 // The page decides which navigation pill flanks the content, so the rails are a property of
 // where the reader is rather than a property of the template that drew them.
-templ PublicLayout(site PublicSite, page PublicPage, path string, title string, description string, published string, content templ.Component) {
+templ PublicLayout(site PublicSite, page PublicPage, path string, sharePath string, title string, description string, published string, content templ.Component) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -55,6 +55,7 @@ templ PublicLayout(site PublicSite, page PublicPage, path string, title string, 
 					@content
 				</main>
 				@rail(site, page, "right")
+				@shareRail(sharePath, page)
 			</div>
 		</body>
 	</html>
@@ -77,13 +78,8 @@ templ brandPill(site PublicSite) {
 				<ul class="brand-menu-list">
 					for _, link := range site.Links {
 						<li>
-							<a class="brand-menu-item" href={ link.URL } if site.IsCurrentLink(link) {
-								aria-current="location"
-							}>
+							<a class="brand-menu-item" href={ link.URL }>
 								<span class="brand-menu-label">{ link.Label }</span>
-								if site.IsCurrentLink(link) {
-									<span class="brand-menu-current" aria-hidden="true">Current</span>
-								}
 							</a>
 						</li>
 					}
@@ -108,8 +104,19 @@ templ rail(site PublicSite, page PublicPage, side string) {
 	}
 }
 
+templ shareRail(sharePath string, page PublicPage) {
+	<nav class="public-rail public-rail--bottom" aria-label="Share">
+		<a class="rail-pill" href={ sharePath } if page == PublicPageShare {
+			aria-current="page"
+		}>
+			<span class="rail-chevron" aria-hidden="true"></span>
+			<span class="rail-label">Share</span>
+		</a>
+	</nav>
+}
+
 templ PublicIndex(site PublicSite) {
-	@PublicLayout(site, PublicPageHome, "/", site.Title, site.Description, "", PublicIndexBody(site))
+	@PublicLayout(site, PublicPageHome, "/", site.Path("/share"), site.Title, site.Description, "", PublicIndexBody(site))
 }
 
 // PublicIndexBody is the front screen, and it is the site's only hero.
@@ -149,7 +156,7 @@ templ PublicIndexBody(site PublicSite) {
 }
 
 templ PublicArchive(site PublicSite) {
-	@PublicLayout(site, PublicPageArchive, "/archive", "Archive — "+site.Title, site.Description, "", PublicArchiveBody(site))
+	@PublicLayout(site, PublicPageArchive, "/archive", site.Path("/share"), "Archive — "+site.Title, site.Description, "", PublicArchiveBody(site))
 }
 
 templ PublicArchiveBody(site PublicSite) {
@@ -186,12 +193,11 @@ templ PublicArchiveBody(site PublicSite) {
 			<h2 class="eyebrow" id="feed-heading">Follow</h2>
 			<p><a href={ site.Path("/feed.xml") }>RSS feed</a></p>
 		</section>
-		@shareDescent(site.Path("/share"))
 	}
 }
 
 templ PublicWorkPage(site PublicSite, work PublicWork) {
-	@PublicLayout(site, PublicPageWork, work.Path, work.Title+" — "+site.Title, work.Excerpt, work.ISODate(), PublicWorkBody(site, work))
+	@PublicLayout(site, PublicPageWork, work.Path, site.Path(work.SharePath()), work.Title+" — "+site.Title, work.Excerpt, work.ISODate(), PublicWorkBody(site, work))
 }
 
 templ PublicWorkBody(site PublicSite, work PublicWork) {
@@ -202,14 +208,7 @@ templ PublicWorkBody(site PublicSite, work PublicWork) {
 	</article>
 	<section class="work-colophon" aria-label="Share this work">
 		@readerShareActions()
-		@shareDescent(site.Path(work.SharePath()))
 	</section>
-}
-
-templ shareDescent(path string) {
-	<a class="share-descent" href={ path }>
-		<span>Share</span><span class="rail-chevron" aria-hidden="true"></span>
-	</a>
 }
 
 templ readerShareActions() {
@@ -222,7 +221,7 @@ templ readerShareActions() {
 }
 
 templ PublicShare(site PublicSite) {
-	@PublicLayout(site, PublicPageShare, "/share", "Share — "+site.Title, "Share a published work from Verse.", "", PublicShareBody(site))
+	@PublicLayout(site, PublicPageShare, "/share", site.Path("/share"), "Share — "+site.Title, "Share a published work from Verse.", "", PublicShareBody(site))
 }
 
 templ PublicShareBody(site PublicSite) {
@@ -257,7 +256,7 @@ templ PublicShareBody(site PublicSite) {
 }
 
 templ PublicNotFound(site PublicSite) {
-	@PublicLayout(site, PublicPageMissing, "", "Not found — "+site.Title, site.Description, "", PublicNotFoundBody(site))
+	@PublicLayout(site, PublicPageMissing, "", site.Path("/share"), "Not found — "+site.Title, site.Description, "", PublicNotFoundBody(site))
 }
 
 templ PublicNotFoundBody(site PublicSite) {

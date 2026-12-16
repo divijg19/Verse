@@ -25,12 +25,16 @@ func TestParseLinksReadsTheCommandLineForm(t *testing.T) {
 	}
 }
 
-func TestDefaultPortfolioLinksNameTheCurrentSite(t *testing.T) {
-	links := publish.DefaultPortfolioLinks("https://divijganjoo.me/verse/")
-	if len(links) != 3 || links[0].URL != "https://divijganjoo.me/" ||
-		links[1].URL != "https://divijganjoo.me/arcadia/" ||
-		links[2].Label != "Verse" || links[2].URL != "https://divijganjoo.me/verse" {
+func TestDefaultPortfolioLinksAreTheOtherPortfolios(t *testing.T) {
+	links := publish.DefaultPortfolioLinks()
+	if len(links) != 2 || links[0].URL != "https://divijganjoo.me/" ||
+		links[1].URL != "https://divijganjoo.me/arcadia" {
 		t.Fatalf("default links are %+v", links)
+	}
+	for _, link := range links {
+		if link.Label == "Verse" {
+			t.Error("the switcher lists the current site")
+		}
 	}
 }
 

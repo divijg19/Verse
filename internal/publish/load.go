@@ -101,15 +101,10 @@ func (o Options) normalized() (Options, error) {
 		return Options{}, err
 	}
 	if o.basePath != "" {
-		current := false
 		for _, link := range links {
-			if !portfolioDestination(link.URL, base) {
-				return Options{}, errors.New("mounted Verse can only link to active portfolio destinations")
+			if !portfolioDestination(link.URL) {
+				return Options{}, errors.New("mounted Verse can only link to the other active portfolio destinations")
 			}
-			current = current || strings.TrimSuffix(link.URL, "/") == base
-		}
-		if len(links) > 0 && !current {
-			links = append(links, publictempl.PublicLink{Label: "Verse", URL: base})
 		}
 	}
 	o.Links = links
@@ -117,9 +112,9 @@ func (o Options) normalized() (Options, error) {
 	return o, nil
 }
 
-func portfolioDestination(address, base string) bool {
+func portfolioDestination(address string) bool {
 	switch strings.TrimSuffix(address, "/") {
-	case "https://divijganjoo.me", "https://divijganjoo.me/arcadia", base:
+	case "https://divijganjoo.me", "https://divijganjoo.me/arcadia":
 		return true
 	default:
 		return false

@@ -51,6 +51,8 @@
   --space-5: 3rem;
   --space-6: 4.5rem;
 
+  --radius-pill: 999px;
+
   /* The measure: how wide a line of text is allowed to be.
    *
    * The content column is narrower than the shell, so the shell can hold a rail on either side
@@ -117,10 +119,11 @@ a:hover {
   min-height: 100vh;
   display: grid;
   grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail);
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto 1fr auto;
   grid-template-areas:
     "header header header"
-    "left   main   right";
+    "left   main   right"
+    "bottom bottom bottom";
   column-gap: var(--space-4);
 }
 
@@ -162,7 +165,7 @@ a:hover {
   min-height: 2.4rem;
   padding: 0.45rem 1.1rem;
   border: 1px solid var(--rule);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(
     180deg,
     rgba(23, 23, 23, 0.78) 0%,
@@ -224,9 +227,9 @@ a:hover {
   margin: 0;
   width: max-content;
   max-width: min(22rem, calc(100vw - 2rem));
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--rule);
-  border-radius: 1rem;
+  border-radius: var(--radius-pill);
   background: var(--panel);
   color: var(--ink);
   box-shadow:
@@ -257,7 +260,7 @@ a:hover {
 
 .brand-menu-heading {
   margin: 0 0 var(--space-1);
-  padding: 0 var(--space-2);
+  text-align: center;
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: var(--text-eyebrow);
   letter-spacing: 0.2em;
@@ -279,14 +282,13 @@ a:hover {
   justify-content: space-between;
   gap: 1rem;
   min-height: 2.75rem;
-  padding: var(--space-1) var(--space-2);
-  border-radius: 0.6rem;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
   text-decoration: none;
   transition: background-color 150ms ease;
 }
 
-.brand-menu-item:hover,
-.brand-menu-item[aria-current] {
+.brand-menu-item:hover {
   background: rgba(38, 38, 38, 0.7);
 }
 
@@ -296,12 +298,6 @@ a:hover {
   font-size: 0.82rem;
   letter-spacing: 0.04em;
   color: var(--ink);
-}
-
-.brand-menu-current {
-  font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.68rem;
-  color: var(--accent);
 }
 
 .brand-menu-item:focus-visible {
@@ -346,6 +342,15 @@ a:hover {
   justify-content: flex-end;
 }
 
+.public-rail--bottom {
+  grid-area: bottom;
+  justify-content: center;
+  align-self: end;
+  position: static;
+  transform: none;
+  padding-top: var(--space-3);
+}
+
 .rail-pill {
   display: inline-flex;
   flex-direction: row;
@@ -355,7 +360,7 @@ a:hover {
   min-height: 2.3rem;
   padding: 0.4rem 0.95rem;
   border: 1px solid var(--rule);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(
     180deg,
     rgba(23, 23, 23, 0.72) 0%,
@@ -393,6 +398,17 @@ a:hover {
   box-shadow: 0 0 0 2px var(--accent);
 }
 
+.rail-pill[aria-current="page"] {
+  border-color: var(--accent-dim);
+  background: linear-gradient(
+    180deg,
+    rgba(76, 29, 149, 0.3) 0%,
+    rgba(10, 10, 10, 0.42) 100%
+  );
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(216, 180, 254, 0.08);
+}
+
 .rail-label {
   font-size: inherit;
 }
@@ -421,6 +437,14 @@ a:hover {
 .public-rail--right .rail-chevron {
   order: 2;
   transform: rotate(-45deg);
+}
+
+.public-rail--bottom .rail-chevron {
+  transform: rotate(45deg);
+}
+
+.public-rail--bottom .rail-pill[aria-current="page"] .rail-chevron {
+  transform: rotate(225deg);
 }
 
 /* ------------------------------------------------------------------------------------------
@@ -792,37 +816,9 @@ a:hover {
   border-top: 1px solid var(--rule);
 }
 
-.share-descent {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.7rem;
-  width: fit-content;
-  min-height: 2.75rem;
-  margin: var(--space-4) auto 0;
-  padding: 0 1rem;
-  color: var(--accent);
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  text-decoration: none;
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease;
-}
-
-.share-descent:hover {
-  border-color: var(--accent);
-  background: var(--panel);
-}
-
-.share-descent:focus-visible,
 .studio-controls select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
-}
-
-.share-descent .rail-chevron {
-  transform: rotate(45deg);
 }
 
 .reader-studio {
@@ -885,7 +881,6 @@ a:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .share-descent,
   .archive-search,
   .share-action {
     transition: none;
@@ -952,11 +947,12 @@ a:hover {
     /* The rows are named here because the layout gains one: the rails move above the content, so
        there are four rows rather than three. Without this the rails land on the 1fr track and
        stretch to fill the screen, pushing the content halfway down the page. */
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto 1fr auto;
     grid-template-areas:
       "header header"
       "left   right"
-      "main   main";
+      "main   main"
+      "bottom bottom";
     column-gap: var(--space-2);
   }
 

@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { localDatabaseURL, mergeEnvAt } from "./dev";
+import { localDatabaseURL, mergeEnvAt, resolveRequest } from "./dev";
 
 // The development environment file is the one place a hosted connection string can survive on a
 // developer's machine, and the one place a stale copy of one can be mistaken for the live one.
@@ -143,5 +149,55 @@ describe("mergeEnvAt", () => {
     expect(contents).toContain(`DATABASE_URL=${localDatabaseURL}`);
     expect(contents).toContain("VERSE_AUTHORIZATION=");
     expect(contents).toContain("VERSE_AUTH_SECRET=");
+  });
+});
+
+describe("resolveRequest", () => {
+  function site(): string {
+    const root = mkdtempSync(join(tmpdir(), "verse-public-"));
+    mkdirSync(join(root, "archive"));
+    writeFileSync(join(root, "index.html"), "home");
+    writeFileSync(join(root, "archive", "index.html"), "archive");
+    writeFileSync(join(root, "feed.xml"), "feed");
+    return root;
+  }
+
+  test("serves a directory route as its index", () => {
+    const root = site();
+    expect(resolveRequest(root, "/archive")).toBe(
+      join(root, "archive", "index.html"),
+    );
+    expect(resolveRequest(root, "/archive/")).toBe(
+      join(root, "archive", "index.html"),
+    );
+  });
+
+  test("serves the root and an exact file", () => {
+    const root = site();
+    expect(resolveRequest(root, "/")).toBe(join(root, "index.html"));
+    expect(resolveRequest(root, "/feed.xml")).toBe(join(root, "feed.xml"));
+  });
+
+  test("ignores the query and fragment", () => {
+    const root = site();
+    expect(resolveRequest(root, "/archive/?x=1#top")).toBe(
+      join(root, "archive", "index.html"),
+    );
+  });
+
+  test("returns null for a missing path or malformed escape", () => {
+    const root = site();
+    expect(resolveRequest(root, "/missing")).toBeNull();
+    expect(resolveRequest(root, "/%ZZ")).toBeNull();
+  });
+
+  test("cannot escape the served root", () => {
+    const parent = mkdtempSync(join(tmpdir(), "verse-parent-"));
+    const root = join(parent, "root");
+    mkdirSync(root);
+    writeFileSync(join(parent, "secret.txt"), "secret");
+
+    expect(resolveRequest(root, "/../secret.txt")).toBeNull();
+    expect(resolveRequest(root, "/%2e%2e/secret.txt")).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ func TestMountedReaderUsesCanonicalURLsAndRootArtifacts(t *testing.T) {
 	opts.BaseURL = base + "/"
 	opts.Links = []publictempl.PublicLink{
 		{Label: "Lys", URL: "https://divijganjoo.me/"},
-		{Label: "Arcadia", URL: "https://divijganjoo.me/arcadia/"},
+		{Label: "Arcadia", URL: "https://divijganjoo.me/arcadia"},
 	}
 	files, err := publish.Render(works, opts)
 	if err != nil {
@@ -27,7 +27,7 @@ func TestMountedReaderUsesCanonicalURLsAndRootArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, needles := range map[string][]string{
-		"index.html":         {`href="/verse/archive"`, `href="/verse/assets/`, `rel="canonical" href="` + base + `"`, `aria-current="location"`, `href="https://divijganjoo.me/arcadia/"`},
+		"index.html":         {`href="/verse/archive"`, `href="/verse/assets/`, `rel="canonical" href="` + base + `"`, `href="https://divijganjoo.me/arcadia"`},
 		"404.html":           {`href="/verse"`, `href="/verse/assets/`},
 		"archive/index.html": {`href="/verse` + work.Path + `"`, `href="/verse/share"`, `href="/verse/feed.xml"`, `src="/verse/assets/`},
 		"share/index.html":   {`data-work-path="/verse` + work.Path + `"`, `href="/verse/archive"`, `rel="canonical" href="` + base + `/share"`},

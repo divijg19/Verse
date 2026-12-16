@@ -455,7 +455,7 @@ function startServer(
 //
 // The path is normalized before it is joined onto the root, and the result is checked to still be
 // inside the root, so a request cannot escape the served directory.
-function resolveRequest(root: string, urlPath: string): string | null {
+export function resolveRequest(root: string, urlPath: string): string | null {
   const [beforeQuery = ""] = urlPath.split("?");
   const [withoutQuery = ""] = beforeQuery.split("#");
 
@@ -480,8 +480,11 @@ function resolveRequest(root: string, urlPath: string): string | null {
   return existsSync(target) ? target : null;
 }
 
-// servePublic serves the built site with the same contract the deployment has: a directory route
-// resolves to its index.html, and an unknown path answers 404 with the built 404.html.
+// servePublic serves the built site for content preview: a directory route resolves to its
+// index.html, and an unknown path answers 404 with the built 404.html.
+//
+// It is not a Cloudflare routing oracle. It does not emulate assets.base_path, html_handling,
+// Worker redirects or the mounted /verse prefix; use Wrangler preview for those.
 function servePublic(root: string, port: number): void {
   const absolute = resolve(root);
   const notFoundPage = join(absolute, "404.html");
