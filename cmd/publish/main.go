@@ -94,7 +94,7 @@ func run() error {
 			publish.DefaultBaseURL)
 	}
 
-	portfolio := publish.DefaultPortfolioLinks(*baseURL)
+	portfolio := publish.DefaultPortfolioLinks()
 	if *links != "" {
 		parsed, err := publish.ParseLinks(*links)
 		if err != nil {

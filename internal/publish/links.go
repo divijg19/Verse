@@ -9,14 +9,12 @@ import (
 
 // DefaultPortfolioLinks are the switcher destinations when the build is not given an override.
 //
-// The current site is part of the list rather than added by the template, so the menu can mark it
-// as current without knowing which host the build is for. The Worker origin is an operational
-// fallback, not a switcher destination.
-func DefaultPortfolioLinks(baseURL string) []publictempl.PublicLink {
+// The switcher lists the other portfolio sites. The current site is the wordmark itself, so it is
+// not a menu destination. The Worker origin is an operational fallback, not a portfolio.
+func DefaultPortfolioLinks() []publictempl.PublicLink {
 	return []publictempl.PublicLink{
 		{Label: "Lys", URL: "https://divijganjoo.me/"},
-		{Label: "Arcadia", URL: "https://divijganjoo.me/arcadia/"},
-		{Label: "Verse", URL: strings.TrimRight(baseURL, "/")},
+		{Label: "Arcadia", URL: "https://divijganjoo.me/arcadia"},
 	}
 }
 

@@ -849,11 +849,11 @@ current site is marked. The site's own pages are linked on the screen.
 
 The built-in switcher destinations are:
 
-| Portfolio | Canonical                         | Operational fallback                               |
-| --------- | --------------------------------- | -------------------------------------------------- |
-| Lys       | `https://divijganjoo.me/`         | none needed                                        |
-| Arcadia   | `https://divijganjoo.me/arcadia/` | `https://arcadia-web.divijganjoo2003.workers.dev/` |
-| Verse     | `https://divijganjoo.me/verse`    | `https://verse.divijganjoo2003.workers.dev/verse`  |
+| Portfolio | Canonical                        | Operational fallback                               |
+| --------- | -------------------------------- | -------------------------------------------------- |
+| Lys       | `https://divijganjoo.me/`        | none needed                                        |
+| Arcadia   | `https://divijganjoo.me/arcadia` | `https://arcadia-web.divijganjoo2003.workers.dev/` |
+| Verse     | `https://divijganjoo.me/verse`   | `https://verse.divijganjoo2003.workers.dev/verse`  |
 
 Verse is the current entry. Exegesis and Iris are deferred. The switcher uses canonical
 addresses; the Worker addresses are manual operational fallbacks, not navigation destinations.

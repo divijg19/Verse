@@ -131,7 +131,7 @@ func TestAuthorNavigationRenderedForEverySurface(t *testing.T) {
 	}
 }
 
-// TestPublicShellNavigatesOnScreen checks that each of the two reader screens carries one pill.
+// TestPublicShellNavigatesOnScreen checks that each reader screen carries its side rail and Share.
 func TestPublicShellNavigatesOnScreen(t *testing.T) {
 	for _, page := range []views.PublicPage{
 		views.PublicPageHome,
@@ -142,6 +142,7 @@ func TestPublicShellNavigatesOnScreen(t *testing.T) {
 				views.PublicSite{Title: "Verse", BaseURL: "https://verse.test"},
 				page,
 				"/",
+				"/share",
 				"Verse",
 				"A selection of published work.",
 				"",
@@ -152,9 +153,11 @@ func TestPublicShellNavigatesOnScreen(t *testing.T) {
 				`class="public-shell"`,
 				`class="rail-pill"`,
 				`class="rail-chevron"`,
+				`class="public-rail public-rail--bottom"`,
+				`aria-label="Share"`,
 			)
-			if strings.Count(body, `class="rail-pill"`) != 1 {
-				t.Errorf("page %s does not carry exactly one rail", page)
+			if strings.Count(body, `class="rail-pill"`) != 2 {
+				t.Errorf("page %s does not carry its side rail and Share", page)
 			}
 		})
 	}
@@ -177,6 +180,7 @@ func TestPublicRailsPointAtEachOther(t *testing.T) {
 				views.PublicSite{Title: "Verse", BaseURL: "https://verse.test"},
 				tc.page,
 				"/",
+				"/share",
 				"Verse",
 				"A selection of published work.",
 				"",
@@ -214,6 +218,7 @@ func TestPublicBrandPillHoldsExternalSitesOnly(t *testing.T) {
 		site,
 		views.PublicPageHome,
 		"/",
+		"/share",
 		"Verse",
 		"A selection of published work.",
 		"",
@@ -248,6 +253,7 @@ func TestPublicBrandPillIsAHomeLinkWithoutExternalSites(t *testing.T) {
 		site,
 		views.PublicPageHome,
 		"/",
+		"/share",
 		"Verse",
 		"A selection of published work.",
 		"",
@@ -433,6 +439,7 @@ func TestPublicRailArrowsPointOutward(t *testing.T) {
 		site,
 		views.PublicPageHome,
 		"/",
+		"/share",
 		"Verse",
 		"A selection of published work.",
 		"",
