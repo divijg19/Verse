@@ -588,8 +588,9 @@ figcaption {
 .modes {
   width: min(100%, 27rem);
 }
+/* #wordplay is the game stage; #inkling is the word-composition stage. */
 .modes legend,
-#play legend {
+#wordplay legend {
   position: absolute;
   clip-path: inset(50%);
   width: 1px;
@@ -623,6 +624,13 @@ figcaption {
   letter-spacing: -0.035em;
   line-height: 1.36;
   text-wrap: balance;
+}
+.inkling-hint {
+  margin: 0;
+  font: 0.66rem/1.5 var(--ui);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 .composition button,
 .composition button:hover:not(:disabled) {
@@ -822,7 +830,7 @@ figcaption {
 #storage-note {
   margin: 0.7rem 0;
 }
-#play {
+#wordplay {
   gap: clamp(0.45rem, 1.4vh, 1.2rem);
 }
 #puzzle {
@@ -832,7 +840,7 @@ figcaption {
   flex-wrap: wrap;
   gap: 0.4rem;
 }
-#play:has([value="fragments"]:checked) #puzzle {
+#wordplay:has([value="fragments"]:checked) #puzzle {
   flex-direction: column;
 }
 #puzzle button {
@@ -846,7 +854,7 @@ figcaption {
   font: 1.12rem/1.4 var(--literary);
   text-wrap: balance;
 }
-#play .action,
+#wordplay .action,
 #wander .action {
   min-width: 0;
   padding-inline: 1rem;
@@ -1026,7 +1034,13 @@ mark {
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin: 1rem 0;
+  flex: none;
+  margin: 0;
+  padding: 0.65rem 0.4rem 0;
+  border-top: 1px solid var(--rule);
+}
+.archive-feed p {
+  margin: 0;
 }
 #calendar {
   text-align: center;
@@ -1346,7 +1360,7 @@ figcaption {
     font-size: 1.08rem;
   }
   .stage,
-  #play {
+  #wordplay {
     gap: 0.4rem;
     padding-block: 0.25rem;
   }
@@ -1552,7 +1566,7 @@ figcaption {
     display: contents;
     overflow: visible;
   }
-  #play > .segments {
+  #wordplay > .segments {
     flex: none;
   }
 }

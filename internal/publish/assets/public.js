@@ -199,87 +199,6 @@
     return sync;
   }
 
-  // web/ts/calendar.ts
-  function calendar(dates, select, restored = "") {
-    const panel = document.querySelector("#calendar");
-    const toggle = document.querySelector("#toggle-calendar");
-    let selected = restored;
-    const apply = (value) => {
-      selected = value;
-      toggle.textContent = value || "Calendar";
-      toggle.setAttribute("aria-pressed", String(Boolean(value)));
-      select(value);
-      panel.hidePopover();
-    };
-    const months = [...new Set(dates.map((date) => date.slice(0, 7)))];
-    const counts = new Map();
-    for (const date of dates) counts.set(date, (counts.get(date) ?? 0) + 1);
-    const month = document.createElement("select");
-    month.setAttribute("aria-label", "Publication month");
-    for (const key of months)
-      month.add(
-        new Option(
-          new Date(`${key}-01T12:00:00Z`).toLocaleString("en", {
-            month: "long",
-            year: "numeric",
-            timeZone: "UTC",
-          }),
-          key,
-        ),
-      );
-    const grid = document.createElement("div");
-    const clear = document.createElement("button");
-    clear.textContent = "All dates";
-    panel.append(month, clear, grid);
-    function render() {
-      grid.replaceChildren();
-      for (const name of ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]) {
-        const day = document.createElement("span");
-        day.textContent = name;
-        grid.append(day);
-      }
-      const date = new Date(`${month.value}-01T00:00:00Z`);
-      for (let i = 0; i < date.getUTCDay(); i++)
-        grid.append(document.createElement("span"));
-      while (date.toISOString().startsWith(month.value)) {
-        const key = date.toISOString().slice(0, 10);
-        const count = counts.get(key);
-        const day = document.createElement(count ? "button" : "span");
-        day.textContent = String(date.getUTCDate());
-        if (count) {
-          day.setAttribute(
-            "aria-label",
-            `${key}, ${count} ${count === 1 ? "work" : "works"}`,
-          );
-          day.setAttribute("aria-pressed", String(key === selected));
-          day.onclick = () => {
-            reset();
-            day.setAttribute("aria-pressed", "true");
-            apply(key);
-          };
-        }
-        grid.append(day);
-        date.setUTCDate(date.getUTCDate() + 1);
-      }
-    }
-    function reset() {
-      grid
-        .querySelector("[aria-pressed=true]")
-        ?.setAttribute("aria-pressed", "false");
-    }
-    if (restored && counts.has(restored)) {
-      toggle.textContent = restored;
-      toggle.setAttribute("aria-pressed", "true");
-      month.value = restored.slice(0, 7);
-    }
-    render();
-    clear.onclick = () => {
-      reset();
-      apply("");
-    };
-    month.onchange = render;
-  }
-
   // web/ts/share_card.ts
   async function copyText(text, container = document.body) {
     try {
@@ -651,6 +570,23 @@
     };
   }
 
+  // web/ts/status.ts
+  var node = () => document.getElementById("activity-status");
+  function enterActivity(name) {
+    const status = node();
+    if (!status) return;
+    status.dataset.owner = name;
+    status.textContent = "";
+  }
+  function statusFor(name) {
+    const status = node();
+    return status?.dataset.owner === name ? status : null;
+  }
+  function announce(name, message) {
+    const status = statusFor(name);
+    if (status) status.textContent = message;
+  }
+
   // web/ts/home.ts
   function today() {
     const d = new Date();
@@ -663,7 +599,6 @@
   ];
   function home(cover) {
     const get = (id) => document.getElementById(id);
-    const status = get("activity-status");
     const modes = cover.querySelectorAll("[name=mode]");
     const saved = document.querySelector("[data-saved]");
     const homeNav = document.querySelector("[data-home-nav]");
@@ -699,7 +634,7 @@
     };
     async function open(name, verse) {
       const token = ++request;
-      status.textContent = "";
+      enterActivity(name);
       for (const input of modes) {
         input.checked = input.value === name;
         get(input.value).hidden = true;
@@ -710,34 +645,46 @@
       homeNav.hidden = !saved && back.hidden;
       if (!welcome.hidden) return;
       const loading = window.setTimeout(() => {
-        if (token === request) status.textContent = "Loading…";
+        if (token === request) announce(name, "Loading…");
       }, 180);
       try {
-        if (name === "wordplay") {
-          get(name).hidden = false;
-          return;
+        const stage = get(name);
+        switch (stage.dataset.activity) {
+          case "words":
+            stage.hidden = false;
+            return;
+          case "write":
+          case "wander":
+          case "games": {
+            const [tools, list] = await Promise.all([
+              load(),
+              stage.dataset.activity === "write"
+                ? Promise.resolve([])
+                : entries(),
+            ]);
+            if (token !== request) return;
+            announce(name, "");
+            stage.hidden = false;
+            if (stage.dataset.activity === "write") tools.write(verse);
+            else if (stage.dataset.activity === "games")
+              tools.wordplay(list, today);
+            else if (list.length) tools.wander(list, today);
+            else announce(name, "Nothing published yet.");
+            return;
+          }
+          default:
+            announce(name, "Unsupported activity.");
         }
-        const [tools, list] = await Promise.all([
-          load(),
-          name === "write" ? Promise.resolve([]) : entries(),
-        ]);
-        if (token !== request) return;
-        status.textContent = "";
-        get(name).hidden = false;
-        if (name === "write") tools.write(verse);
-        else if (name === "play") tools.play(list, today);
-        else if (list.length) tools.wander(list, today);
-        else status.textContent = "Nothing published yet.";
       } catch (error) {
         if (token === request) {
           get(name).hidden = true;
-          status.textContent = "Unavailable right now. ";
+          announce(name, "Unavailable right now. ");
           const retry = document.createElement("button");
           const reload = error === moduleFailed;
           retry.textContent = reload ? "Reload page" : "Retry";
           retry.onclick = () =>
             reload ? location.reload() : void open(name, verse);
-          status.append(retry);
+          statusFor(name)?.append(retry);
         }
       } finally {
         clearTimeout(loading);
@@ -776,10 +723,8 @@ a little of the ${buttons[2].textContent}.`;
     const close = () => get("word-options").hidePopover();
     get("copy-words").onclick = async () => {
       close();
-      const token = request;
       const copied = await copyText(text());
-      if (token === request)
-        status.textContent = copied ? "Copied." : "Could not copy.";
+      announce("inkling", copied ? "Copied." : "Could not copy.");
     };
     get("send-words").onclick = () => {
       close();
@@ -789,7 +734,88 @@ a little of the ${buttons[2].textContent}.`;
     cover.querySelector(".modes").hidden = false;
   }
 
-  // web/ts/public.ts
+  // web/ts/calendar.ts
+  function calendar(dates, select, restored = "") {
+    const panel = document.querySelector("#calendar");
+    const toggle = document.querySelector("#toggle-calendar");
+    let selected = restored;
+    const apply = (value) => {
+      selected = value;
+      toggle.textContent = value || "Calendar";
+      toggle.setAttribute("aria-pressed", String(Boolean(value)));
+      select(value);
+      panel.hidePopover();
+    };
+    const months = [...new Set(dates.map((date) => date.slice(0, 7)))];
+    const counts = new Map();
+    for (const date of dates) counts.set(date, (counts.get(date) ?? 0) + 1);
+    const month = document.createElement("select");
+    month.setAttribute("aria-label", "Publication month");
+    for (const key of months)
+      month.add(
+        new Option(
+          new Date(`${key}-01T12:00:00Z`).toLocaleString("en", {
+            month: "long",
+            year: "numeric",
+            timeZone: "UTC",
+          }),
+          key,
+        ),
+      );
+    const grid = document.createElement("div");
+    const clear = document.createElement("button");
+    clear.textContent = "All dates";
+    panel.append(month, clear, grid);
+    function render() {
+      grid.replaceChildren();
+      for (const name of ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]) {
+        const day = document.createElement("span");
+        day.textContent = name;
+        grid.append(day);
+      }
+      const date = new Date(`${month.value}-01T00:00:00Z`);
+      for (let i = 0; i < date.getUTCDay(); i++)
+        grid.append(document.createElement("span"));
+      while (date.toISOString().startsWith(month.value)) {
+        const key = date.toISOString().slice(0, 10);
+        const count = counts.get(key);
+        const day = document.createElement(count ? "button" : "span");
+        day.textContent = String(date.getUTCDate());
+        if (count) {
+          day.setAttribute(
+            "aria-label",
+            `${key}, ${count} ${count === 1 ? "work" : "works"}`,
+          );
+          day.setAttribute("aria-pressed", String(key === selected));
+          day.onclick = () => {
+            reset();
+            day.setAttribute("aria-pressed", "true");
+            apply(key);
+          };
+        }
+        grid.append(day);
+        date.setUTCDate(date.getUTCDate() + 1);
+      }
+    }
+    function reset() {
+      grid
+        .querySelector("[aria-pressed=true]")
+        ?.setAttribute("aria-pressed", "false");
+    }
+    if (restored && counts.has(restored)) {
+      toggle.textContent = restored;
+      toggle.setAttribute("aria-pressed", "true");
+      month.value = restored.slice(0, 7);
+    }
+    render();
+    clear.onclick = () => {
+      reset();
+      apply("");
+    };
+    month.onchange = render;
+  }
+
+  // web/ts/archive.ts
   function initArchive() {
     const field = document.querySelector("[data-archive-search]");
     const input = field?.querySelector("input");
@@ -978,6 +1004,8 @@ a little of the ${buttons[2].textContent}.`;
     field.hidden = false;
     if (restored) results.scrollTop = restored.top;
   }
+
+  // web/ts/share_studio.ts
   function readWork(article) {
     const title = article?.querySelector("h1")?.textContent;
     const body = article?.querySelector(".poem")?.textContent;
@@ -1119,6 +1147,8 @@ a little of the ${buttons[2].textContent}.`;
     }
     selectWork();
   }
+
+  // web/ts/public.ts
   initReading();
   var cover = document.querySelector("[data-activities]");
   if (cover) home(cover);

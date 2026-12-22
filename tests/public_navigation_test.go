@@ -322,6 +322,14 @@ func TestPublicReaderNavigationAndSharingActions(t *testing.T) {
 		t.Error("archive rows must not have share buttons")
 	}
 
+	// The Follow footer sits outside the work list's scroll region, so it stays in view.
+	results := strings.Index(archive, `class="results"`)
+	feed := strings.Index(archive, `class="archive-feed"`)
+	resultsEnd := results + strings.Index(archive[results:], "</section>")
+	if results < 0 || feed < resultsEnd {
+		t.Errorf("the archive feed must follow the scrolling results: results=%d end=%d feed=%d", results, resultsEnd, feed)
+	}
+
 	body := renderComponent(t, views.PublicWorkPage(site, site.Works[0]))
 	assertContainsAll(t, body,
 		`data-share-address="https://verse.test/w/a"`,
@@ -369,7 +377,13 @@ func TestPublicHomeShowsATeaserAndTheArchiveShowsEverything(t *testing.T) {
 	site := views.PublicSite{Title: "Verse", BaseURL: "https://verse.test", Works: works}
 
 	home := renderComponent(t, views.PublicIndex(site))
-	assertContainsAll(t, home, "Work Four", "Work Three", "Work Two", `id="welcome"`, `id="return-home"`, `id="wander" hidden`, `popovertarget="directions"`, `id="draft-body"`, `id="wordplay" hidden`, `id="play" hidden`)
+	assertContainsAll(t, home, "Work Four", "Work Three", "Work Two", `id="welcome"`, `id="return-home"`, `id="wander" data-activity="wander" hidden`, `popovertarget="directions"`, `id="draft-body"`, `id="inkling" data-activity="words" hidden`, `id="wordplay" data-activity="games" hidden`, `>Inkling<`, `>Wordplay<`, `class="inkling-hint"`)
+	// Each activity's radio value is also the id of the stage it opens.
+	for _, mode := range []string{"inkling", "wander", "write", "wordplay"} {
+		if !strings.Contains(home, `value="`+mode+`"`) || !strings.Contains(home, `id="`+mode+`"`) {
+			t.Errorf("activity %q has no matching stage", mode)
+		}
+	}
 	if strings.Count(home, `class="work-card"`) != 3 {
 		t.Error("expected three recent work cards")
 	}

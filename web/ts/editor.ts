@@ -158,6 +158,23 @@ if (editorOverlay) {
   });
 }
 
+// In Focus Mode, Save means Save & close: the overlay is a place to finish a poem, not a second
+// editor to stay in. Closing waits for the swap so htmx is not writing into a removed target, and a
+// rejected save (which htmx does not swap) leaves the overlay open with its message.
+document.addEventListener("htmx:afterSwap", (event) => {
+  const target = event.detail?.target;
+  const status = event.detail?.xhr?.status;
+  if (
+    (status !== undefined && status >= 400) ||
+    !(target instanceof HTMLElement) ||
+    target.id !== "result-fullscreen"
+  ) {
+    return;
+  }
+  const overlay = target.closest<HTMLDialogElement>("[data-editor-overlay]");
+  if (overlay) closeEditorOverlay(overlay);
+});
+
 // Restore focus after an editor save. This used to be an hx-on attribute; htmx implements those with
 // new Function, which the content security policy blocks because script-src is 'self' with no
 // unsafe-eval. A first-party listener is the same behaviour within the policy.

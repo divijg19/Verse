@@ -3,7 +3,7 @@
 // The picker knows only whether each kind of link has been issued. The first Copy action issues
 // the link; later clicks open a manager. Rows and suggestion pages are read only when needed.
 
-import { copyText, savePNG, type ShareWork } from "./share_card";
+import { copyText, renderCard, savePNG, type ShareWork } from "./share_card";
 import { lockBodyScroll, unlockBodyScroll } from "./scroll_lock";
 
 /** States are decided by the server; the browser never infers them from an empty URL. */
@@ -111,12 +111,15 @@ interface Manager {
   pages: string[];
   nextBefore: string;
   suggestionsLoading: boolean;
+  suggestionsLoaded: boolean;
 }
 
 let activeManager: Manager | null = null;
 // Writes can finish after a dialog closes. Keep them single-flight across close/reopen or a swap.
 const pending = new Set<string>();
 const wiredPickers = new WeakSet<HTMLSelectElement>();
+const wiredManagers = new WeakSet<HTMLDialogElement>();
+const wiredButtons = new WeakSet<HTMLButtonElement>();
 
 function mutationKey(kind: LinkKind, id: string): string {
   return `${kind}:${id}`;
@@ -412,6 +415,28 @@ function syncSuggestionButtons(manager: Manager): void {
   if (older) older.disabled = suggestionsLoading || !nextBefore;
 }
 
+/**
+ * Switches the compact public manager between its two views. Suggestions are read only when their
+ * view is first opened, so opening the Link view costs no request.
+ */
+function showPublicView(manager: Manager, view: string, focus = false): void {
+  for (const tab of manager.dialog.querySelectorAll<HTMLButtonElement>(
+    "[data-public-view]",
+  )) {
+    const active = tab.dataset.publicView === view;
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+    const panel = manager.dialog.querySelector<HTMLElement>(
+      `[data-public-panel="${tab.dataset.publicView}"]`,
+    );
+    if (panel) panel.hidden = !active;
+    if (active && focus) tab.focus();
+  }
+  if (view === "suggestions" && !manager.suggestionsLoaded) {
+    void loadSuggestions(manager, []);
+  }
+}
+
 async function loadSuggestions(
   manager: Manager,
   pages: string[],
@@ -429,6 +454,7 @@ async function loadSuggestions(
   );
   if (!isCurrent(manager)) return;
   manager.suggestionsLoading = false;
+  if (data) manager.suggestionsLoaded = true;
   if (!data || (data.unavailable && data.submissions.length === 0)) {
     if (status) status.textContent = "Suggestions are temporarily unavailable.";
   } else {
@@ -534,13 +560,39 @@ function managerStatus(manager: Manager, message: string): void {
   if (status) status.textContent = message;
 }
 
-function linkFlag(kind: LinkKind): "privateLink" | "publicLink" {
-  return kind === "private" ? "privateLink" : "publicLink";
+/** What the Share screen knows about one work's links after hydrating its picker option. */
+interface WorkLinkState {
+  private: boolean;
+  public: boolean;
+  published: boolean;
+}
+
+const workLinks = new Map<string, WorkLinkState>();
+let hydratedPicker: HTMLSelectElement | null = null;
+
+/** Reads one work's state, once per server-rendered picker. */
+function stateOf(option: HTMLOptionElement): WorkLinkState {
+  const select = picker();
+  if (select !== hydratedPicker) {
+    workLinks.clear();
+    hydratedPicker = select;
+  }
+  let state = workLinks.get(option.value);
+  if (!state) {
+    state = {
+      private: option.dataset.privateLink === "true",
+      public: option.dataset.publicLink === "true",
+      published: option.dataset.published === "true",
+    };
+    workLinks.set(option.value, state);
+  }
+  return state;
 }
 
 function canManage(option: HTMLOptionElement, kind: LinkKind): boolean {
-  // An unavailable presence read must not be mistaken for permission to create a first link.
-  return option.dataset[linkFlag(kind)] !== "false";
+  // Only a confirmed link is manageable. An unavailable presence read must not be mistaken for
+  // permission to open an empty manager or to create a first link.
+  return stateOf(option)[kind];
 }
 
 function updateOption(
@@ -553,8 +605,9 @@ function updateOption(
   const option =
     select && Array.from(select.options).find((item) => item.value === id);
   if (!select || !option) return;
-  option.dataset[linkFlag(kind)] = String(exists);
-  if (published !== undefined) option.dataset.published = String(published);
+  const state = stateOf(option);
+  state[kind] = exists;
+  if (published !== undefined) state.published = published;
   if (select.value === id) syncActions(select);
 }
 
@@ -598,7 +651,7 @@ async function refreshManager(manager: Manager, message = ""): Promise<void> {
     );
   }
   if (returnFocus)
-    dialog.querySelector<HTMLButtonElement>("[data-manager-close]")?.focus();
+    dialog.querySelector<HTMLButtonElement>("[data-dialog-close]")?.focus();
 }
 
 function openManager(
@@ -621,6 +674,7 @@ function openManager(
     pages: [],
     nextBefore: "",
     suggestionsLoading: false,
+    suggestionsLoaded: false,
   };
   const work = dialog.querySelector("[data-manager-work]");
   if (work) work.textContent = option.text;
@@ -632,13 +686,13 @@ function openManager(
     create.hidden = kind === "public";
   }
   dialog.querySelector("[data-suggestions-list]")?.replaceChildren();
+  if (kind === "public") showPublicView(manager, "link");
   managerStatus(manager, "");
   dialog.showModal();
   activeManager = manager;
   lockBodyScroll();
-  dialog.querySelector<HTMLButtonElement>("[data-manager-close]")?.focus();
+  dialog.querySelector<HTMLButtonElement>("[data-dialog-close]")?.focus();
   void refreshManager(manager);
-  if (kind === "public") void loadSuggestions(manager, []);
 }
 
 async function mutateLink(
@@ -711,9 +765,38 @@ async function mutateLink(
 }
 
 function wireManager(dialog: HTMLDialogElement): void {
+  if (wiredManagers.has(dialog)) return;
+  wiredManagers.add(dialog);
   dialog.addEventListener("close", () => {
     const manager = activeManager;
     if (manager?.dialog === dialog && !dialog.open) finishManager(manager);
+  });
+  dialog.addEventListener("keydown", (event) => {
+    const manager = activeManager;
+    const tab =
+      event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-public-view]")
+        : null;
+    if (
+      manager?.dialog !== dialog ||
+      !tab ||
+      !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const tabs = [
+      ...dialog.querySelectorAll<HTMLButtonElement>("[data-public-view]"),
+    ];
+    const index = tabs.indexOf(tab);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? tabs.length - 1
+          : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) %
+            tabs.length;
+    showPublicView(manager, tabs[next]!.dataset.publicView!, true);
   });
   dialog.addEventListener("click", async (event) => {
     const manager = activeManager;
@@ -722,8 +805,10 @@ function wireManager(dialog: HTMLDialogElement): void {
     if (target === dialog) {
       closeManager(manager);
     } else if (target instanceof HTMLButtonElement) {
-      if (target.dataset.managerClose !== undefined) {
+      if (target.dataset.dialogClose !== undefined) {
         closeManager(manager);
+      } else if (target.dataset.publicView) {
+        showPublicView(manager, target.dataset.publicView, true);
       } else if (
         target.dataset.suggestionsOlder !== undefined &&
         manager.nextBefore
@@ -754,7 +839,7 @@ function wireManager(dialog: HTMLDialogElement): void {
 
 function syncActions(select: HTMLSelectElement): void {
   const option = select.selectedOptions[0];
-  const published = option?.dataset.published === "true";
+  const published = option ? stateOf(option).published : false;
   const configured =
     select.closest<HTMLElement>(".verse-share-panel")?.dataset
       .publicAddressConfigured === "true";
@@ -779,6 +864,19 @@ function syncActions(select: HTMLSelectElement): void {
     if (manage) button.setAttribute("aria-haspopup", "dialog");
     else button.removeAttribute("aria-haspopup");
     if (action === "public") button.disabled ||= !manage && !published;
+  }
+  const copyMenu =
+    document.querySelector<HTMLDetailsElement>("[data-copy-menu]");
+  if (copyMenu) {
+    copyMenu
+      .querySelector("summary")
+      ?.setAttribute("aria-disabled", String(!select.value));
+    if (!select.value) copyMenu.open = false;
+  }
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-card-open]",
+  )) {
+    button.disabled = !select.value;
   }
   const hint = document.querySelector<HTMLElement>(".verse-share-link-hint");
   if (hint) {
@@ -840,84 +938,303 @@ async function firstLink(
   }
 }
 
-async function copyWork(
-  action: string,
+/** The text formats the Copy Text menu offers. */
+let copySequence = 0;
+const textFormats: Record<string, (data: ShareWorkResponse) => string> = {
+  plain: ({ title, body }) => [title, body].filter(Boolean).join("\n\n"),
+  poem: ({ body }) => body,
+  markdown: ({ title, body }) => `# ${title}\n\n${body}`.trim(),
+  linked: ({ title, body, address }) =>
+    [[title, body].filter(Boolean).join("\n\n"), address]
+      .filter(Boolean)
+      .join("\n\n"),
+};
+
+/**
+ * Fetches the selected work for a copy action and gives the action a freshness check.
+ *
+ * Only the newest request may write the clipboard or the status line. An older read can finish
+ * last, and without the sequence it would overwrite the result of the format picked after it.
+ */
+async function withSelected(
+  select: HTMLSelectElement,
+  id: string,
+  action: (data: ShareWorkResponse, latest: () => boolean) => Promise<void>,
+): Promise<void> {
+  const sequence = ++copySequence;
+  const latest = () =>
+    sequence === copySequence && select.isConnected && select.value === id;
+  const data = await selectedWork(id, "copy");
+  if (!latest()) return;
+  if (!data) {
+    report("The work could not be loaded.");
+    return;
+  }
+  await action(data, latest);
+}
+
+async function copyTextFormat(
+  format: string,
   select: HTMLSelectElement,
   id: string,
 ): Promise<void> {
-  const stillCurrent = () => select.isConnected && select.value === id;
+  await withSelected(select, id, async (data, latest) => {
+    const make = textFormats[format];
+    if (!make) return;
+    const ok = await copyText(make(data));
+    if (latest())
+      report(
+        ok ? "Text copied." : "Could not copy to this browser's clipboard.",
+      );
+  });
+}
+
+async function copyAddress(
+  select: HTMLSelectElement,
+  id: string,
+): Promise<void> {
+  await withSelected(select, id, async (data, latest) => {
+    if (!data.address) {
+      report(
+        data.isPublished
+          ? "Set PUBLIC_BASE_URL to the reader origin to copy the reader-page link."
+          : "Publish this work first.",
+      );
+      return;
+    }
+    const ok = await copyText(data.address);
+    if (latest())
+      report(
+        ok ? "Address copied." : "Could not copy to this browser's clipboard.",
+      );
+  });
+}
+
+/** The work and canvas the card dialog is currently showing. */
+const cardState: {
+  work: ShareWork | null;
+  canvas: HTMLCanvasElement | null;
+} = { work: null, canvas: null };
+const wiredCardDialogs = new WeakSet<HTMLDialogElement>();
+// The card dialog shares the managers' counted body lock; the flag says whether this dialog holds
+// one, so a dialog restored open by history cannot release another overlay's lock.
+let cardLockHeld = false;
+
+function drawCard(dialog: HTMLDialogElement): void {
+  const work = cardState.work;
+  if (!work) return;
+  const control = <T extends HTMLSelectElement>(name: string) =>
+    dialog.querySelector<T>(`[data-card-${name}]`)!;
+  const preview = dialog.querySelector<HTMLElement>("[data-card-preview]")!;
+  const save = dialog.querySelector<HTMLButtonElement>("[data-card-save]")!;
+  const status = dialog.querySelector<HTMLElement>("[data-card-status]")!;
+  try {
+    const canvas = renderCard(work, {
+      height: +control("shape").value,
+      paper: control("paper").value,
+      center: control("align").value === "center",
+      sans: control("type").value === "sans",
+      excerpt: false,
+    });
+    cardState.canvas = canvas;
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute(
+      "aria-label",
+      `Card preview for ${work.title || "untitled work"}`,
+    );
+    const old = preview.querySelector("canvas");
+    if (old) old.replaceWith(canvas);
+    else preview.prepend(canvas);
+    preview.hidden = false;
+    preview.querySelector("figcaption")!.textContent =
+      `${canvas.width} × ${canvas.height} PNG`;
+    save.disabled = false;
+    status.textContent = "";
+  } catch {
+    cardState.canvas = null;
+    preview.hidden = true;
+    save.disabled = true;
+    status.textContent = "This browser cannot draw the card.";
+  }
+}
+
+function wireCardDialog(dialog: HTMLDialogElement): void {
+  if (wiredCardDialogs.has(dialog)) return;
+  wiredCardDialogs.add(dialog);
+  for (const select of dialog.querySelectorAll<HTMLSelectElement>(
+    "[data-card-shape], [data-card-paper], [data-card-type], [data-card-align]",
+  )) {
+    select.onchange = () => drawCard(dialog);
+  }
+  dialog.querySelector<HTMLButtonElement>("[data-card-save]")!.onclick =
+    async () => {
+      if (!cardState.work || !cardState.canvas) return;
+      const ok = await savePNG(cardState.work, cardState.canvas);
+      dialog.querySelector<HTMLElement>("[data-card-status]")!.textContent = ok
+        ? "Card saved."
+        : "This browser could not save the card.";
+    };
+  dialog.querySelector<HTMLButtonElement>("[data-card-save]")!.onclick =
+    async () => {
+      if (!cardState.work || !cardState.canvas) return;
+      const ok = await savePNG(cardState.work, cardState.canvas);
+      dialog.querySelector<HTMLElement>("[data-card-status]")!.textContent = ok
+        ? "Card saved."
+        : "This browser could not save the card.";
+    };
+  for (const close of dialog.querySelectorAll<HTMLButtonElement>(
+    "[data-dialog-close]",
+  )) {
+    close.onclick = () => dialog.close();
+  }
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    cardState.work = null;
+    cardState.canvas = null;
+    if (cardLockHeld) {
+      cardLockHeld = false;
+      unlockBodyScroll();
+    }
+  });
+}
+
+async function openCard(
+  dialog: HTMLDialogElement,
+  select: HTMLSelectElement,
+  id: string,
+): Promise<void> {
+  if (dialog.open) return;
   const data = await selectedWork(id, "copy");
-  if (!stillCurrent()) return;
+  // A second click can finish its read after the first dialog opened.
+  if (dialog.open || !select.isConnected || select.value !== id) return;
   if (!data) {
     report("The work could not be loaded.");
-  } else if (action === "card") {
-    const work: ShareWork = {
-      title: data.title,
-      body: data.body,
-      address: data.address,
-      published: data.published,
-    };
-    const ok = await savePNG(work);
-    if (stillCurrent())
-      report(ok ? "Card saved." : "This browser could not save the card.");
-  } else if (action === "link" && !data.address) {
-    report(
-      data.isPublished
-        ? "Set PUBLIC_BASE_URL to the reader origin to copy the reader-page link."
-        : "Publish this work first.",
-    );
-  } else {
-    const ok = await copyText(
-      action === "text" ? `${data.title}\n\n${data.body}` : data.address,
-    );
-    if (stillCurrent())
-      report(
-        ok
-          ? action === "text"
-            ? "Text copied."
-            : "Address copied."
-          : "Could not copy to this browser's clipboard.",
-      );
+    return;
   }
+  cardState.work = {
+    title: data.title,
+    body: data.body,
+    address: data.address,
+    published: data.published,
+  };
+  cardState.canvas = null;
+  const work = dialog.querySelector<HTMLElement>("[data-manager-work]");
+  if (work) work.textContent = data.title;
+  dialog.querySelector<HTMLElement>("[data-card-preview]")!.hidden = true;
+  dialog.querySelector<HTMLButtonElement>("[data-card-save]")!.disabled = true;
+  dialog.querySelector<HTMLElement>("[data-card-status]")!.textContent = "";
+  dialog.showModal();
+  lockBodyScroll();
+  cardLockHeld = true;
+  drawCard(dialog);
 }
 
 function init(): void {
   // HTMX can remove a dialog without firing close.
   if (activeManager && !activeManager.dialog.isConnected)
     finishManager(activeManager);
-  const select = picker();
-  if (!select || wiredPickers.has(select)) return;
-  wiredPickers.add(select);
   for (const dialog of document.querySelectorAll<HTMLDialogElement>(
     "[data-link-manager]",
   )) {
-    // History can restore cloned markup, including the open attribute, but not its listeners.
-    if (dialog.open) dialog.close();
+    // History can restore cloned markup, including the open attribute, but not its state.
+    if (dialog.open && activeManager?.dialog !== dialog) dialog.close();
     wireManager(dialog);
   }
-  select.addEventListener("change", () => {
-    if (activeManager) closeManager(activeManager);
-    syncActions(select);
-    report("");
-  });
-  syncActions(select);
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>(
+    "[data-card-export]",
+  )) {
+    if (dialog.open && !cardState.work) dialog.close();
+    wireCardDialog(dialog);
+  }
+  // Each piece is wired once per element, so an htmx swap that replaces only some of the panel
+  // cannot leave the rest unwired or attach a second listener to what survived.
+  const select = picker();
+  if (select && !wiredPickers.has(select)) {
+    wiredPickers.add(select);
+    select.addEventListener("change", () => {
+      if (activeManager) closeManager(activeManager);
+      document.querySelector<HTMLDialogElement>("[data-card-export]")?.close();
+      syncActions(select);
+      report("");
+    });
+  }
+  if (select) syncActions(select);
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     "button[data-share-action]",
   )) {
+    if (wiredButtons.has(button)) continue;
+    wiredButtons.add(button);
     button.addEventListener("click", () => {
+      const live = picker();
       const action = button.dataset.shareAction;
-      const option = select.selectedOptions[0];
-      if (!option?.value || !action) return;
+      const option = live?.selectedOptions[0];
+      if (!live || !option?.value || !action) return;
       if (action === "private" || action === "public") {
         if (pending.has(mutationKey(action, option.value))) return;
         if (canManage(option, action)) openManager(action, option, button);
-        else void firstLink(action, select, option.value, button);
-      } else {
-        void copyWork(action, select, option.value);
+        else void firstLink(action, live, option.value, button);
+      } else if (action === "link") {
+        void copyAddress(live, option.value);
       }
     });
   }
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-card-open]",
+  )) {
+    if (wiredButtons.has(button)) continue;
+    wiredButtons.add(button);
+    button.addEventListener("click", () => {
+      const dialog =
+        document.querySelector<HTMLDialogElement>("[data-card-export]");
+      const live = picker();
+      const option = live?.selectedOptions[0];
+      if (dialog && live && option?.value)
+        void openCard(dialog, live, option.value);
+    });
+  }
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>(
+    "[data-copy-menu]",
+  )) {
+    if (menu.dataset.wired === "true") continue;
+    menu.dataset.wired = "true";
+    for (const button of menu.querySelectorAll<HTMLButtonElement>(
+      "[data-copy-format]",
+    )) {
+      button.addEventListener("click", () => {
+        // Resolve the picker at click time: an htmx swap can replace it after this menu is wired.
+        const live = picker();
+        const option = live?.selectedOptions[0];
+        const format = button.dataset.copyFormat;
+        menu.open = false;
+        menu.querySelector<HTMLElement>("summary")?.focus();
+        if (live && option?.value && format)
+          void copyTextFormat(format, live, option.value);
+      });
+    }
+  }
 }
+
+// A details menu has no light dismiss of its own. Close it on an outside click or Escape, and put
+// focus back on the summary when the keyboard dismissed it.
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Node)) return;
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>(
+    "[data-copy-menu][open]",
+  )) {
+    if (!menu.contains(event.target)) menu.open = false;
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>(
+    "[data-copy-menu][open]",
+  )) {
+    menu.open = false;
+    menu.querySelector<HTMLElement>("summary")?.focus();
+  }
+});
 
 document.addEventListener("DOMContentLoaded", init);
 document.body.addEventListener("htmx:afterSwap", init);

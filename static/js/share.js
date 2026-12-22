@@ -222,6 +222,8 @@
   var activeManager = null;
   var pending = new Set();
   var wiredPickers = new WeakSet();
+  var wiredManagers = new WeakSet();
+  var wiredButtons = new WeakSet();
   function mutationKey(kind, id) {
     return `${kind}:${id}`;
   }
@@ -446,6 +448,21 @@
     if (newer) newer.disabled = suggestionsLoading || pages.length === 0;
     if (older) older.disabled = suggestionsLoading || !nextBefore;
   }
+  function showPublicView(manager, view, focus = false) {
+    for (const tab of manager.dialog.querySelectorAll("[data-public-view]")) {
+      const active = tab.dataset.publicView === view;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      const panel = manager.dialog.querySelector(
+        `[data-public-panel="${tab.dataset.publicView}"]`,
+      );
+      if (panel) panel.hidden = !active;
+      if (active && focus) tab.focus();
+    }
+    if (view === "suggestions" && !manager.suggestionsLoaded) {
+      loadSuggestions(manager, []);
+    }
+  }
   async function loadSuggestions(manager, pages, pagingButton) {
     if (manager.suggestionsLoading) return;
     manager.suggestionsLoading = true;
@@ -459,6 +476,7 @@
     );
     if (!isCurrent(manager)) return;
     manager.suggestionsLoading = false;
+    if (data) manager.suggestionsLoaded = true;
     if (!data || (data.unavailable && data.submissions.length === 0)) {
       if (status)
         status.textContent = "Suggestions are temporarily unavailable.";
@@ -548,19 +566,36 @@
     const status = manager.dialog.querySelector("[data-manager-status]");
     if (status) status.textContent = message;
   }
-  function linkFlag(kind) {
-    return kind === "private" ? "privateLink" : "publicLink";
+  var workLinks = new Map();
+  var hydratedPicker = null;
+  function stateOf(option) {
+    const select = picker();
+    if (select !== hydratedPicker) {
+      workLinks.clear();
+      hydratedPicker = select;
+    }
+    let state = workLinks.get(option.value);
+    if (!state) {
+      state = {
+        private: option.dataset.privateLink === "true",
+        public: option.dataset.publicLink === "true",
+        published: option.dataset.published === "true",
+      };
+      workLinks.set(option.value, state);
+    }
+    return state;
   }
   function canManage(option, kind) {
-    return option.dataset[linkFlag(kind)] !== "false";
+    return stateOf(option)[kind];
   }
   function updateOption(id, kind, exists, published) {
     const select = picker();
     const option =
       select && Array.from(select.options).find((item) => item.value === id);
     if (!select || !option) return;
-    option.dataset[linkFlag(kind)] = String(exists);
-    if (published !== undefined) option.dataset.published = String(published);
+    const state = stateOf(option);
+    state[kind] = exists;
+    if (published !== undefined) state.published = published;
     if (select.value === id) syncActions(select);
   }
   async function refreshManager(manager, message = "") {
@@ -602,7 +637,7 @@
         [message, publicationNote].filter(Boolean).join(" "),
       );
     }
-    if (returnFocus) dialog.querySelector("[data-manager-close]")?.focus();
+    if (returnFocus) dialog.querySelector("[data-dialog-close]")?.focus();
   }
   function openManager(kind, option, opener) {
     if (activeManager?.dialog.open) return;
@@ -618,6 +653,7 @@
       pages: [],
       nextBefore: "",
       suggestionsLoading: false,
+      suggestionsLoaded: false,
     };
     const work = dialog.querySelector("[data-manager-work]");
     if (work) work.textContent = option.text;
@@ -629,13 +665,13 @@
       create.hidden = kind === "public";
     }
     dialog.querySelector("[data-suggestions-list]")?.replaceChildren();
+    if (kind === "public") showPublicView(manager, "link");
     managerStatus(manager, "");
     dialog.showModal();
     activeManager = manager;
     lockBodyScroll();
-    dialog.querySelector("[data-manager-close]")?.focus();
+    dialog.querySelector("[data-dialog-close]")?.focus();
     refreshManager(manager);
-    if (kind === "public") loadSuggestions(manager, []);
   }
   async function mutateLink(manager, button) {
     const { dialog, workID, kind } = manager;
@@ -702,9 +738,36 @@
     }
   }
   function wireManager(dialog) {
+    if (wiredManagers.has(dialog)) return;
+    wiredManagers.add(dialog);
     dialog.addEventListener("close", () => {
       const manager = activeManager;
       if (manager?.dialog === dialog && !dialog.open) finishManager(manager);
+    });
+    dialog.addEventListener("keydown", (event) => {
+      const manager = activeManager;
+      const tab =
+        event.target instanceof Element
+          ? event.target.closest("[data-public-view]")
+          : null;
+      if (
+        manager?.dialog !== dialog ||
+        !tab ||
+        !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      const tabs = [...dialog.querySelectorAll("[data-public-view]")];
+      const index = tabs.indexOf(tab);
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? tabs.length - 1
+            : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) %
+              tabs.length;
+      showPublicView(manager, tabs[next].dataset.publicView, true);
     });
     dialog.addEventListener("click", async (event) => {
       const manager = activeManager;
@@ -713,8 +776,10 @@
       if (target === dialog) {
         closeManager(manager);
       } else if (target instanceof HTMLButtonElement) {
-        if (target.dataset.managerClose !== undefined) {
+        if (target.dataset.dialogClose !== undefined) {
           closeManager(manager);
+        } else if (target.dataset.publicView) {
+          showPublicView(manager, target.dataset.publicView, true);
         } else if (
           target.dataset.suggestionsOlder !== undefined &&
           manager.nextBefore
@@ -744,7 +809,7 @@
   }
   function syncActions(select) {
     const option = select.selectedOptions[0];
-    const published = option?.dataset.published === "true";
+    const published = option ? stateOf(option).published : false;
     const configured =
       select.closest(".verse-share-panel")?.dataset.publicAddressConfigured ===
       "true";
@@ -771,6 +836,16 @@
       if (manage) button.setAttribute("aria-haspopup", "dialog");
       else button.removeAttribute("aria-haspopup");
       if (action === "public") button.disabled ||= !manage && !published;
+    }
+    const copyMenu = document.querySelector("[data-copy-menu]");
+    if (copyMenu) {
+      copyMenu
+        .querySelector("summary")
+        ?.setAttribute("aria-disabled", String(!select.value));
+      if (!select.value) copyMenu.open = false;
+    }
+    for (const button of document.querySelectorAll("[data-card-open]")) {
+      button.disabled = !select.value;
     }
     const hint = document.querySelector(".verse-share-link-hint");
     if (hint) {
@@ -824,79 +899,251 @@
       button.removeAttribute("aria-busy");
     }
   }
-  async function copyWork(action, select, id) {
-    const stillCurrent = () => select.isConnected && select.value === id;
+  var copySequence = 0;
+  var textFormats = {
+    plain: ({ title, body }) =>
+      [title, body].filter(Boolean).join(`
+
+`),
+    poem: ({ body }) => body,
+    markdown: ({ title, body }) =>
+      `# ${title}
+
+${body}`.trim(),
+    linked: ({ title, body, address }) =>
+      [
+        [title, body].filter(Boolean).join(`
+
+`),
+        address,
+      ].filter(Boolean).join(`
+
+`),
+  };
+  async function withSelected(select, id, action) {
+    const sequence = ++copySequence;
+    const latest = () =>
+      sequence === copySequence && select.isConnected && select.value === id;
     const data = await selectedWork(id, "copy");
-    if (!stillCurrent()) return;
+    if (!latest()) return;
     if (!data) {
       report("The work could not be loaded.");
-    } else if (action === "card") {
-      const work = {
-        title: data.title,
-        body: data.body,
-        address: data.address,
-        published: data.published,
-      };
-      const ok = await savePNG(work);
-      if (stillCurrent())
-        report(ok ? "Card saved." : "This browser could not save the card.");
-    } else if (action === "link" && !data.address) {
-      report(
-        data.isPublished
-          ? "Set PUBLIC_BASE_URL to the reader origin to copy the reader-page link."
-          : "Publish this work first.",
-      );
-    } else {
-      const ok = await copyText(
-        action === "text"
-          ? `${data.title}
-
-${data.body}`
-          : data.address,
-      );
-      if (stillCurrent())
+      return;
+    }
+    await action(data, latest);
+  }
+  async function copyTextFormat(format, select, id) {
+    await withSelected(select, id, async (data, latest) => {
+      const make = textFormats[format];
+      if (!make) return;
+      const ok = await copyText(make(data));
+      if (latest())
+        report(
+          ok ? "Text copied." : "Could not copy to this browser's clipboard.",
+        );
+    });
+  }
+  async function copyAddress(select, id) {
+    await withSelected(select, id, async (data, latest) => {
+      if (!data.address) {
+        report(
+          data.isPublished
+            ? "Set PUBLIC_BASE_URL to the reader origin to copy the reader-page link."
+            : "Publish this work first.",
+        );
+        return;
+      }
+      const ok = await copyText(data.address);
+      if (latest())
         report(
           ok
-            ? action === "text"
-              ? "Text copied."
-              : "Address copied."
+            ? "Address copied."
             : "Could not copy to this browser's clipboard.",
         );
+    });
+  }
+  var cardState = { work: null, canvas: null };
+  var wiredCardDialogs = new WeakSet();
+  var cardLockHeld = false;
+  function drawCard(dialog) {
+    const work = cardState.work;
+    if (!work) return;
+    const control = (name) => dialog.querySelector(`[data-card-${name}]`);
+    const preview = dialog.querySelector("[data-card-preview]");
+    const save = dialog.querySelector("[data-card-save]");
+    const status = dialog.querySelector("[data-card-status]");
+    try {
+      const canvas = renderCard(work, {
+        height: +control("shape").value,
+        paper: control("paper").value,
+        center: control("align").value === "center",
+        sans: control("type").value === "sans",
+        excerpt: false,
+      });
+      cardState.canvas = canvas;
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute(
+        "aria-label",
+        `Card preview for ${work.title || "untitled work"}`,
+      );
+      const old = preview.querySelector("canvas");
+      if (old) old.replaceWith(canvas);
+      else preview.prepend(canvas);
+      preview.hidden = false;
+      preview.querySelector("figcaption").textContent =
+        `${canvas.width} × ${canvas.height} PNG`;
+      save.disabled = false;
+      status.textContent = "";
+    } catch {
+      cardState.canvas = null;
+      preview.hidden = true;
+      save.disabled = true;
+      status.textContent = "This browser cannot draw the card.";
     }
+  }
+  function wireCardDialog(dialog) {
+    if (wiredCardDialogs.has(dialog)) return;
+    wiredCardDialogs.add(dialog);
+    for (const select of dialog.querySelectorAll(
+      "[data-card-shape], [data-card-paper], [data-card-type], [data-card-align]",
+    )) {
+      select.onchange = () => drawCard(dialog);
+    }
+    dialog.querySelector("[data-card-save]").onclick = async () => {
+      if (!cardState.work || !cardState.canvas) return;
+      const ok = await savePNG(cardState.work, cardState.canvas);
+      dialog.querySelector("[data-card-status]").textContent = ok
+        ? "Card saved."
+        : "This browser could not save the card.";
+    };
+    dialog.querySelector("[data-card-save]").onclick = async () => {
+      if (!cardState.work || !cardState.canvas) return;
+      const ok = await savePNG(cardState.work, cardState.canvas);
+      dialog.querySelector("[data-card-status]").textContent = ok
+        ? "Card saved."
+        : "This browser could not save the card.";
+    };
+    for (const close of dialog.querySelectorAll("[data-dialog-close]")) {
+      close.onclick = () => dialog.close();
+    }
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", () => {
+      cardState.work = null;
+      cardState.canvas = null;
+      if (cardLockHeld) {
+        cardLockHeld = false;
+        unlockBodyScroll();
+      }
+    });
+  }
+  async function openCard(dialog, select, id) {
+    if (dialog.open) return;
+    const data = await selectedWork(id, "copy");
+    if (dialog.open || !select.isConnected || select.value !== id) return;
+    if (!data) {
+      report("The work could not be loaded.");
+      return;
+    }
+    cardState.work = {
+      title: data.title,
+      body: data.body,
+      address: data.address,
+      published: data.published,
+    };
+    cardState.canvas = null;
+    const work = dialog.querySelector("[data-manager-work]");
+    if (work) work.textContent = data.title;
+    dialog.querySelector("[data-card-preview]").hidden = true;
+    dialog.querySelector("[data-card-save]").disabled = true;
+    dialog.querySelector("[data-card-status]").textContent = "";
+    dialog.showModal();
+    lockBodyScroll();
+    cardLockHeld = true;
+    drawCard(dialog);
   }
   function init() {
     if (activeManager && !activeManager.dialog.isConnected)
       finishManager(activeManager);
-    const select = picker();
-    if (!select || wiredPickers.has(select)) return;
-    wiredPickers.add(select);
     for (const dialog of document.querySelectorAll("[data-link-manager]")) {
-      if (dialog.open) dialog.close();
+      if (dialog.open && activeManager?.dialog !== dialog) dialog.close();
       wireManager(dialog);
     }
-    select.addEventListener("change", () => {
-      if (activeManager) closeManager(activeManager);
-      syncActions(select);
-      report("");
-    });
-    syncActions(select);
+    for (const dialog of document.querySelectorAll("[data-card-export]")) {
+      if (dialog.open && !cardState.work) dialog.close();
+      wireCardDialog(dialog);
+    }
+    const select = picker();
+    if (select && !wiredPickers.has(select)) {
+      wiredPickers.add(select);
+      select.addEventListener("change", () => {
+        if (activeManager) closeManager(activeManager);
+        document.querySelector("[data-card-export]")?.close();
+        syncActions(select);
+        report("");
+      });
+    }
+    if (select) syncActions(select);
     for (const button of document.querySelectorAll(
       "button[data-share-action]",
     )) {
+      if (wiredButtons.has(button)) continue;
+      wiredButtons.add(button);
       button.addEventListener("click", () => {
+        const live = picker();
         const action = button.dataset.shareAction;
-        const option = select.selectedOptions[0];
-        if (!option?.value || !action) return;
+        const option = live?.selectedOptions[0];
+        if (!live || !option?.value || !action) return;
         if (action === "private" || action === "public") {
           if (pending.has(mutationKey(action, option.value))) return;
           if (canManage(option, action)) openManager(action, option, button);
-          else firstLink(action, select, option.value, button);
-        } else {
-          copyWork(action, select, option.value);
+          else firstLink(action, live, option.value, button);
+        } else if (action === "link") {
+          copyAddress(live, option.value);
         }
       });
     }
+    for (const button of document.querySelectorAll("[data-card-open]")) {
+      if (wiredButtons.has(button)) continue;
+      wiredButtons.add(button);
+      button.addEventListener("click", () => {
+        const dialog = document.querySelector("[data-card-export]");
+        const live = picker();
+        const option = live?.selectedOptions[0];
+        if (dialog && live && option?.value)
+          openCard(dialog, live, option.value);
+      });
+    }
+    for (const menu of document.querySelectorAll("[data-copy-menu]")) {
+      if (menu.dataset.wired === "true") continue;
+      menu.dataset.wired = "true";
+      for (const button of menu.querySelectorAll("[data-copy-format]")) {
+        button.addEventListener("click", () => {
+          const live = picker();
+          const option = live?.selectedOptions[0];
+          const format = button.dataset.copyFormat;
+          menu.open = false;
+          menu.querySelector("summary")?.focus();
+          if (live && option?.value && format)
+            copyTextFormat(format, live, option.value);
+        });
+      }
+    }
   }
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Node)) return;
+    for (const menu of document.querySelectorAll("[data-copy-menu][open]")) {
+      if (!menu.contains(event.target)) menu.open = false;
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    for (const menu of document.querySelectorAll("[data-copy-menu][open]")) {
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    }
+  });
   document.addEventListener("DOMContentLoaded", init);
   document.body.addEventListener("htmx:afterSwap", init);
   document.body.addEventListener("htmx:historyRestore", init);

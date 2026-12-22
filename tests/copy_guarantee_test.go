@@ -71,6 +71,35 @@ func TestViewerBundleWiresCopy(t *testing.T) {
 	}
 }
 
+// TestShareBundleWiresTheCopyMenusAndCompactManager pins the Share controls that replaced the
+// single-purpose Copy Text and Card Export buttons, and the rule that only a confirmed link is
+// manageable. An unknown presence read must stay on the Copy path.
+func TestShareBundleWiresTheCopyMenusAndCompactManager(t *testing.T) {
+	source := readRepoFile(t, filepath.Join("web", "ts", "share.ts"))
+	bundle := readRepoFile(t, filepath.Join("static", "js", "share.js"))
+	for _, needle := range []string{
+		`data-copy-format`,
+		`textFormats`,
+		`showPublicView`,
+		`suggestionsLoaded`,
+		`data-card-export`,
+		`renderCard`,
+	} {
+		if !strings.Contains(source, needle) {
+			t.Errorf("share.ts does not contain %q", needle)
+		}
+		if !strings.Contains(bundle, needle) {
+			t.Errorf("the compiled Share bundle does not contain %q", needle)
+		}
+	}
+	if !strings.Contains(source, `return stateOf(option)[kind]`) {
+		t.Error("only a confirmed link may be managed")
+	}
+	if strings.Contains(source, `linkFlag`) {
+		t.Error("link presence still comes from ad-hoc dataset reads")
+	}
+}
+
 // TestShareBundleWiresTheSuggestionsOverlay pins the author-side Share surface in both the
 // source and the compiled bundle: a stale bundle would ship rows with a dead opener, or present a
 // bounded list as the whole record when the count read fails.
@@ -191,6 +220,21 @@ func TestGuestAutosaveCarriesTheBranch(t *testing.T) {
 		body := readRepoFile(t, file)
 		if !strings.Contains(body, `"branch"`) || !strings.Contains(body, `[data-guest-branch]`) {
 			t.Errorf("%s does not include the selected branch in autosave", file)
+		}
+	}
+}
+
+// TestFocusModeSaveClosesTheOverlay pins the intent of the Focus Mode save: the button says so,
+// and the bundle closes the dialog only after the response has been swapped into it.
+func TestFocusModeSaveClosesTheOverlay(t *testing.T) {
+	markup := readRepoFile(t, filepath.Join("templ", "editor.templ"))
+	if !strings.Contains(markup, "Save &amp; close") {
+		t.Error("the Focus Mode save button does not say it closes")
+	}
+	bundle := readRepoFile(t, filepath.Join("static", "js", "editor.js"))
+	for _, needle := range []string{"htmx:afterSwap", "result-fullscreen"} {
+		if !strings.Contains(bundle, needle) {
+			t.Errorf("editor bundle does not contain %q", needle)
 		}
 	}
 }

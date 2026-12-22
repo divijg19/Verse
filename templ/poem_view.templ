@@ -7,11 +7,33 @@ templ PoemViewScreen(ctx context.Context, poem PoemView) {
 }
 
 templ PoemViewContent(ctx context.Context, poem PoemView) {
-	<div class="space-y-5">
+	<div class="verse-poem-view">
 		<style>
+				/* The screen is fixed; only the poem scrolls, so its controls stay reachable. */
+				#screen:has(.verse-poem-view) .verse-surface-shell {
+					height: 100%;
+				}
+
+				.verse-poem-view {
+					display: flex;
+					flex-direction: column;
+					gap: 1.25rem;
+					height: 100%;
+					min-height: 0;
+				}
+
 				.verse-poem-view-card {
+					display: flex;
+					flex: 1 1 auto;
+					flex-direction: column;
 					min-width: 0;
+					min-height: 0;
+					overflow: hidden;
 					padding: 1.25rem 1.25rem 1.1rem;
+				}
+
+				.verse-poem-view-card > :not(.verse-poem-view-article) {
+					flex: none;
 				}
 
 				.verse-poem-view-actions {
@@ -83,12 +105,37 @@ templ PoemViewContent(ctx context.Context, poem PoemView) {
 			}
 
 				.verse-poem-view-article {
+					flex: 1 1 auto;
+					min-height: 0;
+					overflow-x: hidden;
+					overflow-y: auto;
+					overscroll-behavior: contain;
+					scrollbar-width: thin;
+					scrollbar-color: rgba(82, 82, 82, 0.45) transparent;
 					padding-top: 1.1rem;
+					padding-right: 0.35rem;
 					font-size: 1.08rem;
 					line-height: 1.95;
 					color: rgb(245 245 245);
 					overflow-wrap: anywhere;
 				}
+
+				.verse-poem-view-article::-webkit-scrollbar {
+					width: 8px;
+				}
+
+				.verse-poem-view-article::-webkit-scrollbar-thumb {
+					background: rgba(82, 82, 82, 0.45);
+					border-radius: 999px;
+				}
+
+				.verse-poem-view-article::-webkit-scrollbar-track {
+					background: transparent;
+				}
+
+			.verse-poem-view-publication {
+				flex: none;
+			}
 
 			@media (max-width: 639px) {
 				.verse-poem-view-card {

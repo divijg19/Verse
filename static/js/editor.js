@@ -112,6 +112,19 @@
       }
     });
   }
+  document.addEventListener("htmx:afterSwap", (event) => {
+    const target = event.detail?.target;
+    const status = event.detail?.xhr?.status;
+    if (
+      (status !== undefined && status >= 400) ||
+      !(target instanceof HTMLElement) ||
+      target.id !== "result-fullscreen"
+    ) {
+      return;
+    }
+    const overlay = target.closest("[data-editor-overlay]");
+    if (overlay) closeEditorOverlay(overlay);
+  });
   if (document.body.dataset.editorAfterRequestWired !== "true") {
     document.body.dataset.editorAfterRequestWired = "true";
     document.addEventListener("htmx:afterRequest", (event) => {
