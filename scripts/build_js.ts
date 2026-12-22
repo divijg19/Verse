@@ -1,7 +1,7 @@
 // The TypeScript build.
 //
-// Six bundles come out of this: the editor's Focus Mode, the guest editor's autosave, the
-// navigation, the author's Share actions, the public reader's search and sharing, and the public
+// Seven bundles come out of this: the editor's Focus Mode, the guest editor's autosave, the
+// navigation, the author's Share actions, the reader, its optional activities, and the public
 // submission page's Copy Text action. Bun is the compiler,
 // because Bun is already a build dependency of this repository
 // for the authoring stylesheet, and a second toolchain for a second language would cost more than the
@@ -50,6 +50,7 @@ interface Bundle {
   /** The TypeScript entry point. */
   source: string;
 
+  module?: boolean;
   /** Where the compiled bundle is written. */
   output: string;
 }
@@ -66,6 +67,11 @@ interface Bundle {
  * site's assets, and both are inputs to the publish binary rather than files a browser requests.
  */
 const bundles: Bundle[] = [
+  {
+    source: "web/ts/activities.ts",
+    output: "internal/publish/assets/activities.js",
+    module: true,
+  },
   { source: "web/ts/editor.ts", output: "static/js/editor.js" },
   { source: "web/ts/guest.ts", output: "static/js/guest.js" },
   { source: "web/ts/navigation.ts", output: "static/js/navigation.js" },
@@ -81,7 +87,7 @@ const bundles: Bundle[] = [
 ];
 
 /** The flags every bundle is built with. */
-const buildFlags = ["--target=browser", "--format=iife"];
+const buildFlags = ["--target=browser"];
 
 /**
  * Builds one bundle and formats the result.
@@ -94,7 +100,15 @@ async function buildBundle(bundle: Bundle, destination: string): Promise<void> {
   mkdirSync(dirname(destination), { recursive: true });
 
   const build = Bun.spawn(
-    ["bun", "build", bundle.source, ...buildFlags, "--outfile", destination],
+    [
+      "bun",
+      "build",
+      bundle.source,
+      ...buildFlags,
+      bundle.module ? "--format=esm" : "--format=iife",
+      "--outfile",
+      destination,
+    ],
     {
       cwd: projectRoot(),
       stdout: "pipe",

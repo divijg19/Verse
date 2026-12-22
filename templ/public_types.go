@@ -80,7 +80,7 @@ type PublicLink struct {
 type PublicPage string
 
 const (
-	// PublicPageHome is the front screen: the site's line and the most recent work.
+	// PublicPageHome offers writing, discovery and recent works.
 	PublicPageHome PublicPage = "home"
 
 	// PublicPageArchive is the complete index.
@@ -113,20 +113,14 @@ type PublicRail struct {
 }
 
 // publicRails returns the two pills that flank a page.
-//
-// The two reader screens point at each other. Work and not-found pages carry a single onward pill.
 func publicRails(page PublicPage) (left *PublicRail, right *PublicRail) {
 	switch page {
 	case PublicPageHome:
 		return nil, &PublicRail{Label: "Archive", Path: "/archive"}
-	case PublicPageArchive:
+	case PublicPageArchive, PublicPageShare:
 		return &PublicRail{Label: "Home", Path: "/"}, nil
-	case PublicPageWork:
-		return nil, &PublicRail{Label: "Archive", Path: "/archive"}
-	case PublicPageShare:
-		return &PublicRail{Label: "Archive", Path: "/archive"}, nil
-	case PublicPageMissing:
-		return nil, &PublicRail{Label: "Home", Path: "/"}
+	case PublicPageWork, PublicPageMissing:
+		return &PublicRail{Label: "Home", Path: "/"}, &PublicRail{Label: "Archive", Path: "/archive"}
 	default:
 		return nil, nil
 	}
@@ -138,14 +132,15 @@ func publicRails(page PublicPage) (left *PublicRail, right *PublicRail) {
 // configuration in this struct, and the static asset bytes -- which is what makes two builds from the
 // same input byte-identical.
 type PublicSite struct {
-	Title       string
-	Description string
-	Tagline     string
-	BaseURL     string
-	BasePath    string
-	AssetPath   string
-	ScriptPath  string
-	Works       []PublicWork
+	Title          string
+	Description    string
+	Tagline        string
+	BaseURL        string
+	BasePath       string
+	AssetPath      string
+	ScriptPath     string
+	ActivitiesPath string
+	Works          []PublicWork
 
 	// Digest identifies the published set this site was built from.
 	//
@@ -200,7 +195,7 @@ func (s PublicSite) Path(path string) string {
 // reordered the front page while every test still passed.
 //
 // The publisher's paths use it to order the works they produce, and the front page uses it to find
-// the most recent three.
+// the most recent work.
 func PublishedOrder(a, b PublicWork) int {
 	if !a.PublishedAt.Equal(b.PublishedAt) {
 		if a.PublishedAt.After(b.PublishedAt) {

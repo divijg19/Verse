@@ -1,5 +1,7 @@
 package templ
 
+import "fmt"
+
 // The public surface. These components are rendered at build time into static files; nothing here is
 // served by the authoring application, and nothing here imports htmx, authoring JavaScript, CSRF
 // helpers, or a database connection.
@@ -16,7 +18,7 @@ templ PublicLayout(site PublicSite, page PublicPage, path string, sharePath stri
 	<html lang="en">
 		<head>
 			<meta charset="utf-8"/>
-			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"/>
 			<meta name="robots" content="noindex"/>
 			<title>{ title }</title>
 			<meta name="description" content={ description }/>
@@ -38,24 +40,43 @@ templ PublicLayout(site PublicSite, page PublicPage, path string, sharePath stri
 			}
 			<link rel="stylesheet" href={ site.Path(site.AssetPath) }/>
 			<link rel="alternate" type="application/rss+xml" title={ site.Title } href={ site.Path("/feed.xml") }/>
-			if page == PublicPageArchive || page == PublicPageWork || page == PublicPageShare {
-				<script src={ site.Path(site.ScriptPath) } defer></script>
-			}
+			<script src={ site.Path(site.ScriptPath) } defer></script>
 		</head>
-		<body>
+		<body data-page={ string(page) } data-index={ site.Path("/search.json") }>
 			<div class="public-shell">
 				<header class="public-header">
 					@brandPill(site)
+					<div class="reading-tools" hidden>
+						if page == PublicPageWork {
+							<button type="button" id="focus" aria-pressed="false">Focus</button>
+						}
+						<button type="button" popovertarget="preferences" aria-label="Reading preferences">Aa</button>
+						<div id="preferences" popover="auto" class="panel">
+							@segments("theme", "Appearance", []string{"night", "paper", "system"}, []string{"Dark", "Light", "System"})
+							@segments("size", "Text size", []string{"normal", "large", "larger"}, []string{"A", "A+", "A++"})
+							@segments("face", "Typeface", []string{"serif", "sans"}, []string{"Serif", "Sans"})
+							<label class="remember"><input type="checkbox" id="remember" checked/> Remember reading history</label>
+							<div class="cluster"><button type="button" id="clear-history">Clear history</button><button type="button" id="reset">Reset</button></div>
+							<span role="status" id="preference-status"></span>
+						</div>
+					</div>
 				</header>
 				@rail(site, page, "left")
-				<main class="public-main" if page == PublicPageArchive {
-					itemscope
-					itemtype="https://schema.org/CollectionPage"
-				}>
+				<main
+					class="public-main"
+					if page == PublicPageArchive {
+						itemscope
+						itemtype="https://schema.org/CollectionPage"
+					}
+				>
 					@content
 				</main>
 				@rail(site, page, "right")
-				@shareRail(sharePath, page)
+				if page==PublicPageShare {
+					@bottomRail(site.Path("/archive"), "Archive")
+				} else {
+					@bottomRail(sharePath, "Share")
+				}
 			</div>
 		</body>
 	</html>
@@ -73,13 +94,12 @@ templ brandPill(site PublicSite) {
 				<span class="brand-pill-name">{ site.Title }</span>
 				<span class="brand-caret" aria-hidden="true"></span>
 			</button>
-			<nav class="brand-menu" id="portfolio-switcher" popover="auto" aria-label="Portfolios">
-				<p class="brand-menu-heading">Portfolios</p>
+			<nav class="brand-menu" data-menu id="portfolio-switcher" popover="auto" aria-label="Portfolios">
 				<ul class="brand-menu-list">
 					for _, link := range site.Links {
 						<li>
 							<a class="brand-menu-item" href={ link.URL }>
-								<span class="brand-menu-label">{ link.Label }</span>
+								{ link.Label }
 							</a>
 						</li>
 					}
@@ -94,7 +114,14 @@ templ brandPill(site PublicSite) {
 // The pill's arrow points the way its destination lies: the left rail's points left and the right
 // rail's points right, so the arrow describes where the other screen is.
 templ rail(site PublicSite, page PublicPage, side string) {
-	if p, ok := publicRailFor(page, side); ok {
+	if side=="left" && page==PublicPageHome {
+		<nav class={ railClass(side) } aria-label="Home navigation" hidden data-home-nav>
+			if len(site.Works)>0 {
+				<a class="rail-pill" href={ site.Path("/archive") + "#saved" } data-saved><span class="rail-chevron" aria-hidden="true"></span>Saved</a>
+			}
+			<button type="button" class="rail-pill" id="return-home" hidden><span class="rail-chevron" aria-hidden="true"></span>Home</button>
+		</nav>
+	} else if p, ok := publicRailFor(page, side); ok {
 		<nav class={ railClass(side) } aria-label={ railLabel(side) }>
 			<a class="rail-pill" href={ site.Path(p.Path) }>
 				<span class="rail-chevron" aria-hidden="true"></span>
@@ -104,14 +131,9 @@ templ rail(site PublicSite, page PublicPage, side string) {
 	}
 }
 
-templ shareRail(sharePath string, page PublicPage) {
-	<nav class="public-rail public-rail--bottom" aria-label="Share">
-		<a class="rail-pill" href={ sharePath } if page == PublicPageShare {
-			aria-current="page"
-		}>
-			<span class="rail-chevron" aria-hidden="true"></span>
-			<span class="rail-label">Share</span>
-		</a>
+templ bottomRail(path string, label string) {
+	<nav class="public-rail public-rail--bottom" aria-label={ label }>
+		<a class="rail-pill" href={ path }><span class="rail-chevron" aria-hidden="true"></span><span class="rail-label">{ label }</span></a>
 	</nav>
 }
 
@@ -119,39 +141,106 @@ templ PublicIndex(site PublicSite) {
 	@PublicLayout(site, PublicPageHome, "/", site.Path("/share"), site.Title, site.Description, "", PublicIndexBody(site))
 }
 
-// PublicIndexBody is the front screen, and it is the site's only hero.
-//
-// The hero is the site's own line rather than its name. The name is already in the pill above it,
-// and a page that opens with its own name in large type tells a reader nothing they have not just
-// read. What the line says instead is what the site is for, and the description underneath says
-// what a reader will find in it.
-//
-// The screen does not carry the whole archive: it is one click away in the right rail, and a front
-// page that lists everything would be a second copy with a different arrangement.
-templ PublicIndexBody(site PublicSite) {
-	<section class="hero" itemscope itemtype="https://schema.org/WebSite">
-		<h1 class="visually-hidden" itemprop="name">{ site.Title }</h1>
-		<p class="eyebrow">A literary collection</p>
-		<p class="hero-line">{ site.Tagline }</p>
-		<p class="lede" itemprop="description">{ site.Description }</p>
-	</section>
+// Native radio groups keep keyboard navigation and selection state in sync.
+templ segments(name string, legend string, values []string, labels []string) {
+	<fieldset class="segments">
+		<legend class="eyebrow">{ legend }</legend>
+		<div class="cluster">
+			for i, value := range values {
+				<label><input type="radio" name={ name } value={ value } checked?={ i==0 && name!="mode" }/><span>{ labels[i] }</span></label>
+			}
+		</div>
+	</fieldset>
+}
 
-	<section class="listing" aria-labelledby="recent-heading">
-		<h2 class="eyebrow" id="recent-heading">Recent</h2>
-		if len(site.Works) == 0 {
-			<p class="empty">Nothing published yet.</p>
-		} else {
-			<ul class="work-grid">
-				for _, work := range site.RecentWorks(3) {
-					<li>
-						<a class="work-card" href={ site.Path(work.Path) }>
-							<span class="work-card-title">{ work.Title }</span>
-							<time class="work-card-date" datetime={ work.ISODate() }>{ work.DisplayDate() }</time>
-						</a>
-					</li>
+templ dropdown(id string, label string) {
+	<button type="button" popovertarget={ id }>{ label }</button>
+	<div id={ id } class="panel" popover="auto" data-menu data-reader-actions?={ id=="copy" }>
+		{ children... }
+	</div>
+}
+
+templ PublicIndexBody(site PublicSite) {
+	<section class="cover" data-activities={ site.Path(site.ActivitiesPath) } itemscope itemtype="https://schema.org/WebSite">
+		<h1 class="visually-hidden" itemprop="name">{ site.Title }</h1>
+		<meta itemprop="description" content={ site.Description }/>
+		<meta itemprop="slogan" content={ site.Tagline }/>
+		<div class="experiences">
+			<div class="modes" hidden>
+				@segments("mode", "Activities", []string{"wordplay", "wander", "write", "play"}, []string{"Wordplay", "Wander", "Write", "Play"})
+			</div>
+			<div class="stage" id="welcome">
+				<p class="opening">The light moves on.<br/><em>The page stays open.</em></p>
+			</div>
+			<div class="stage" id="wordplay" hidden>
+				<div class="activity-content">
+					<p class="composition" aria-live="polite" aria-atomic="true">The <button disabled>garden</button> <button disabled>keeps</button><br/>a little of the <button disabled>rain</button>.</p>
+				</div>
+				<div class="cluster" id="word-tools" hidden>
+					<button id="again" type="button">Again</button>
+					@dropdown("word-options", "Options") {
+						<div id="locks"></div>
+						<button id="copy-words" type="button">Copy text</button>
+						<button id="send-words" type="button">Open in Write</button>
+					}
+				</div>
+			</div>
+			<div class="stage" id="wander" hidden>
+				<div class="activity-content" role="region" aria-label="Selected poem" tabindex="0">
+					<div id="discovery" aria-live="polite" aria-atomic="true" hidden><h2></h2><p class="passage"></p><time></time></div>
+				</div>
+				<div class="cluster" id="wander-tools" hidden>
+					<button id="previous" disabled>Previous</button><button id="next">Next</button>
+					@dropdown("directions", "Filter") {
+						@segments("direction", "Wander through", []string{"any", "short", "old", "new", "unread"}, []string{"All works", "Shorter works", "Older works", "Recent works", "Unread works"})
+					}
+					<button id="keep" aria-pressed="false">Save</button><a class="action" id="read-selection">Read ↗</a>
+				</div>
+			</div>
+			<div class="stage" id="write" hidden>
+				<div id="draft">
+					<input id="draft-title" placeholder="Title, optional" aria-label="Title" autocomplete="off" spellcheck="false" dir="auto"/>
+					<textarea id="draft-body" placeholder="Begin anywhere." aria-label="Your writing" autocomplete="off" spellcheck="false" dir="auto"></textarea>
+					<div class="cluster">
+						<span class="eyebrow" id="word-count"></span><button id="writing-focus" aria-pressed="false">Focus</button>
+						<button popovertarget="draft-settings">Draft</button>
+						<div id="draft-settings" class="panel" popover="auto">
+							<label>Byline<input id="byline" autocomplete="off" spellcheck="false" maxlength="80" dir="auto"/></label>
+							<label class="remember"><input type="checkbox" id="persist"/>Keep on this device</label>
+							<p id="storage-note"></p><button id="clear-draft">Clear draft</button>
+						</div>
+						@dropdown("draft-export", "Export") {
+							<button id="copy-draft">Copy text</button><button id="download-draft">Download .txt</button><button id="make-card">Design card</button><button id="share-draft" hidden>Share text…</button>
+						}
+					</div>
+				</div>
+				<section class="reader-studio" id="draft-card" aria-label="Your card" hidden>
+					<button id="back-to-draft">Back to writing</button>
+					@cardStudio(true)
+				</section>
+			</div>
+			<div class="stage" id="play" hidden>
+				@segments("game", "Play", []string{"fragments", "missing"}, []string{"Fragments", "Missing word"})
+				<div class="activity-content" role="region" aria-label="Puzzle" tabindex="0">
+					<p id="challenge"></p>
+					<div id="puzzle"></div>
+					<p id="answer" role="status"></p>
+				</div>
+				<div class="cluster"><button id="hint">Hint</button><button id="check">Check</button><a class="action" id="original" hidden>Read original</a><button id="daily">Daily</button><button id="new-game">Another</button></div>
+			</div>
+			<p role="status" id="activity-status"></p>
+		</div>
+		<section class="recent" aria-labelledby="recent-heading">
+			<h2 class="eyebrow" id="recent-heading">Recently published</h2>
+			if len(site.Works)==0 {
+				<p class="empty">Nothing published yet.</p>
+			}
+			<div class="work-grid">
+				for _,work:=range site.RecentWorks(3) {
+					<a class="work-card" href={ site.Path(work.Path) } title={ work.Title }><span class="work-card-title">{ work.Title }</span><time class="work-card-date" datetime={ work.ISODate() }>{ work.DisplayDate() }</time></a>
 				}
-			</ul>
-		}
+			</div>
+		</section>
 	</section>
 }
 
@@ -167,31 +256,41 @@ templ PublicArchiveBody(site PublicSite) {
 			<span class="count">{ countLabel(len(site.Works)) }</span>
 		}
 	</p>
-
 	if len(site.Works) == 0 {
 		<p class="empty">Nothing published yet.</p>
 	} else {
 		<div class="archive-search-field" data-archive-search hidden>
 			<label class="visually-hidden" for="archive-search">Search published works by title or excerpt</label>
 			<input id="archive-search" class="archive-search" type="search" placeholder="Find a title or phrase…" autocomplete="off"/>
+			<div class="filters">
+				<select id="order" aria-label="Sort works"><option value="recent">Newest</option><option value="oldest">Oldest</option><option value="short">Shortest</option></select>
+				<select id="shelf" aria-label="Collection"><option value="all">All works</option><option value="saved">Saved</option><option value="history">Recent reads</option><option value="unread">Unread</option></select>
+				<button type="button" popovertarget="calendar" id="toggle-calendar">Calendar</button>
+			</div>
+			<div id="calendar" popover="auto" class="panel"></div>
+			<div class="privacy" hidden>Saved and recently read works stay on this device.</div>
 			<p class="archive-search-status" role="status"></p>
 		</div>
-		<ol class="work-list" id="archive-results">
-			for _, work := range site.Works {
-				<li class="archive-entry">
-					<div class="work-row">
-						<a class="work-title" href={ site.Path(work.Path) }>{ work.Title }</a>
-						<span class="work-excerpt">{ work.Excerpt }</span>
-						<time datetime={ work.ISODate() }>{ work.DisplayDate() }</time>
-					</div>
-				</li>
-			}
-		</ol>
-		<button type="button" class="share-action archive-more" aria-controls="archive-results" hidden>Show more results</button>
-
-		<section class="archive-feed" aria-labelledby="feed-heading">
-			<h2 class="eyebrow" id="feed-heading">Follow</h2>
-			<p><a href={ site.Path("/feed.xml") }>RSS feed</a></p>
+		<section class="results" aria-label="Published works" tabindex="0">
+			<ol class="work-list" id="archive-results">
+				for i, work := range site.Works {
+					<li class="archive-entry" data-id={ work.ID } data-length={ fmt.Sprint(len([]rune(work.Content))) }>
+						if i==0 || site.Works[i-1].ISODate()[:7]!=work.ISODate()[:7] {
+							<h2 class="eyebrow month-label">{ work.PublishedAt.UTC().Format("January 2006") }</h2>
+						}
+						<div class="work-row">
+							<a class="work-title" href={ site.Path(work.Path) }>{ work.Title }</a>
+							<span class="work-excerpt">{ work.Excerpt }</span>
+							<time datetime={ work.ISODate() }>{ work.DisplayDate() }</time>
+						</div>
+					</li>
+				}
+			</ol>
+			<button type="button" class="share-action archive-more" aria-controls="archive-results" hidden>Show more results</button>
+			<section class="archive-feed" aria-labelledby="feed-heading">
+				<h2 class="eyebrow" id="feed-heading">Follow</h2>
+				<p><a href={ site.Path("/feed.xml") }>RSS feed</a></p>
+			</section>
 		</section>
 	}
 }
@@ -201,22 +300,39 @@ templ PublicWorkPage(site PublicSite, work PublicWork) {
 }
 
 templ PublicWorkBody(site PublicSite, work PublicWork) {
-	<article class="work" data-work data-share-address={ site.Address(work.Path) } itemscope itemtype="https://schema.org/CreativeWork">
-		<h1 itemprop="name">{ work.Title }</h1>
-		<p class="meta"><time datetime={ work.ISODate() } itemprop="datePublished">{ work.DisplayDate() }</time></p>
-		<div class="poem">{ work.Body() }</div>
-	</article>
-	<section class="work-colophon" aria-label="Share this work">
-		@readerShareActions()
+	<div class="reading" tabindex="0" role="region" aria-label="Poem">
+		<article class="work" data-work data-id={ work.ID } data-share-address={ site.Address(work.Path) } itemscope itemtype="https://schema.org/CreativeWork">
+			<h1 itemprop="name">{ work.Title }</h1>
+			<p class="meta"><time datetime={ work.ISODate() } itemprop="datePublished">{ work.DisplayDate() }</time></p>
+			<div class="poem">{ work.Body() }</div>
+		</article>
+		<div class="ending" aria-hidden="true">⁂</div>
+	</div>
+	<section class="work-colophon" aria-label="Work actions" hidden>
+		<div class="cluster">
+			if len(site.Works)>1 {
+				<button type="button" id="another">Another</button>
+			}
+			<button type="button" id="save" aria-pressed="false">Save</button>
+			@dropdown("copy", "Copy") {
+				@copyActions()
+				@cardAction()
+			}
+		</div>
+		@shareStatus()
 	</section>
 }
 
-templ readerShareActions() {
-	<div class="reader-actions" role="group" aria-label="Sharing actions" data-reader-actions hidden>
-		<button type="button" class="share-action" data-share-action="text">Copy Text</button>
-		<button type="button" class="share-action" data-share-action="link">Copy Link</button>
-		<button type="button" class="share-action" data-share-action="card">Card Export</button>
-	</div>
+templ copyActions() {
+	<button type="button" class="share-action" data-share-action="text">Copy Text</button>
+	<button type="button" class="share-action" data-share-action="link">Copy Link</button>
+}
+
+templ cardAction() {
+	<button type="button" class="share-action" data-share-action="card">Card Export</button>
+}
+
+templ shareStatus() {
 	<p class="share-status" role="status" data-share-status></p>
 }
 
@@ -226,30 +342,26 @@ templ PublicShare(site PublicSite) {
 
 templ PublicShareBody(site PublicSite) {
 	<section class="reader-studio" data-share-studio>
-		<header class="studio-heading">
-			<p class="eyebrow">From the collection</p>
-			<h1>Share a work</h1>
-			<p class="lede">Pass on a poem as text, a link, or a card.</p>
-		</header>
+		<h1 class="eyebrow">Share</h1>
 		if len(site.Works) == 0 {
 			<p class="empty">Nothing published yet.</p>
 		} else {
-			<div class="studio-controls" data-studio-controls hidden>
-				<label for="studio-work">Choose a work</label>
-				<select id="studio-work">
-					<option value="">Select a work</option>
-					for _, work := range site.Works {
-						<option value={ work.ID } data-work-path={ site.Path(work.Path) }>{ work.Title }</option>
-					}
-				</select>
-				<a class="studio-return" data-studio-return href={ site.Path("/archive") }>Back to archive</a>
-				<button type="button" class="share-action" data-studio-retry hidden>Retry</button>
+			<div class="studio-controls cluster" data-studio-controls hidden>
+				<button type="button" id="picker" popovertarget="works">Choose a work</button>
+				<div class="panel" id="works" popover="auto">
+					<input type="search" id="find-work" placeholder="Find a work…" aria-label="Find a work" autofocus/>
+					<select id="studio-work" aria-label="Published works" size="7">
+						for _, work := range site.Works {
+							<option value={ work.ID } data-work-path={ site.Path(work.Path) }>{ work.Title }</option>
+						}
+					</select>
+					<span role="status" id="picker-status"></span>
+					<button type="button" id="choose">Select</button>
+				</div>
+				<a class="studio-return" data-studio-return href={ site.Path("/archive") }>Archive</a>
+				<button type="button" data-studio-retry hidden>Retry</button>
 			</div>
-			<figure class="studio-preview" data-studio-preview hidden>
-				<div class="studio-image" data-studio-image></div>
-				<figcaption>Card preview · 1200 × 630 PNG. Long works may be excerpted on the card.</figcaption>
-			</figure>
-			@readerShareActions()
+			@cardStudio(false)
 			<noscript><p>Sharing tools require JavaScript. <a href={ site.Path("/archive") }>Browse published works</a> to open a poem and select its text or copy its address.</p></noscript>
 		}
 	</section>
@@ -262,5 +374,43 @@ templ PublicNotFound(site PublicSite) {
 templ PublicNotFoundBody(site PublicSite) {
 	<h1 class="visually-hidden">Page not found</h1>
 	<p class="eyebrow">404</p>
-	<p class="lede">This page does not exist, or it was never published.</p>
+	<p class="lede">A little lost? This page isn’t here.</p>
+	<a class="action" href={ site.Path("/archive") }>Find a poem ↗</a>
+}
+
+templ cardStudio(personal bool) {
+	<figure class="studio-preview" data-studio-preview hidden>
+		<div class="studio-image" data-studio-image></div>
+		<figcaption></figcaption>
+	</figure>
+	<div class="card-options" hidden>
+		@dropdown("papers", "Paper") {
+			@segments("paper", "Paper", []string{"ink", "ivory", "plum"}, []string{"Midnight", "Ivory", "Mulberry"})
+		}
+		@dropdown("formats", "Format") {
+			@segments("shape", "Format", []string{"630", "1200", "1500"}, []string{"Landscape", "Square", "Portrait"})
+		}
+		<button type="button" popovertarget="type">Type</button>
+		<div id="type" class="panel" popover="auto">
+			@segments("card-type", "Typeface", []string{"serif", "sans"}, []string{"Serif", "Sans"})
+			@segments("align", "Alignment", []string{"left", "center"}, []string{"Left", "Center"})
+		</div>
+		<button type="button" popovertarget="lines">Lines</button>
+		<div id="lines" class="panel" popover="auto">
+			<p class="eyebrow">Excerpt</p>
+			<p>Choose the first and last lines after the title. Copy Text keeps the full poem.</p>
+			<div class="cluster"><label>First <input id="first" type="number" min="1" value="1"/></label><label>Last <input id="last" type="number" min="1"/></label></div>
+			<p id="selection" aria-live="polite"></p>
+			<button type="button" id="whole">All lines</button>
+		</div>
+	</div>
+	<div class="reader-actions cluster" data-reader-actions hidden>
+		if !personal {
+			@copyActions()
+		}
+		@dropdown("export-card", "Export") {
+			@cardAction()
+		}
+	</div>
+	@shareStatus()
 }

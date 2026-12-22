@@ -20,9 +20,9 @@ const (
 	// name are chosen. They are configuration, not content: the build never reads them from the
 	// database.
 	DefaultTitle       = "Verse"
-	DefaultDescription = "A selection of published work."
+	DefaultDescription = "Poems to linger over, one at a time."
 
-	// DefaultTagline is the front screen's line.
+	// DefaultTagline is the slogan in the home page's site metadata.
 	//
 	// It is the site's positioning rather than a summary: the description summarizes what a reader
 	// will find, and the tagline says what the site is. The two are separate because a sentence
@@ -221,7 +221,7 @@ func publicWorks(sources []source) []publictempl.PublicWork {
 // ellipsis, and the fragment says nothing.
 func excerpt(content string) string {
 	body := presenters.BodyWithoutTitle(content)
-	return presenters.TruncateAtWord(presenters.FlattenContent(body), ExcerptRunes)
+	return presenters.TruncateAtWord(strings.TrimSpace(body), ExcerptRunes)
 }
 
 // Load reads every published work and maps it to the public view.

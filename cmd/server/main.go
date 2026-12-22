@@ -23,6 +23,9 @@ import (
 // is itself informative: it distinguishes a local process from a deployed one in the log.
 var version = "dev"
 
+// The development proxy binds its upstream to loopback at link time.
+var listenHost string
+
 func main() {
 	// The build stamps this with the commit. Render's log is the only place it can be read, and
 	// "which commit is running" is a question an operator asks during every incident -- so it is
@@ -222,7 +225,7 @@ func run() error {
 	cfg := appserverConfig()
 
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              listenHost + ":" + cfg.Port,
 		Handler:           handler,
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 		ReadTimeout:       cfg.ReadTimeout,

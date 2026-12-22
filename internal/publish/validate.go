@@ -75,32 +75,36 @@ func Validate(files map[string][]byte, baseURL string) error {
 	}
 	ownHost := hostOf(baseURL)
 
-	// The only script the site is allowed to carry is the one this build wrote, so its path is
-	// found rather than assumed: the build names it, the pages point at it, and the validator
-	// checks the two against each other.
-	scriptPath := ""
-	for name := range files {
-		if strings.HasPrefix(name, "assets/public.") && strings.HasSuffix(name, ".js") {
-			scriptPath = opts.basePath + "/" + name
-			break
-		}
+	// Verify the actual bytes as well as the content-addressed references.
+	stylePath, style, err := publicStylesheet()
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(files[strings.TrimPrefix(stylePath, "/")], style) {
+		return errors.New("missing or changed reader stylesheet")
+	}
+	scriptPath, script, err := publicScript()
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(files[strings.TrimPrefix(scriptPath, "/")], script) {
+		return errors.New("missing or changed reader script")
 	}
 
+	modulePath, module, err := publicAsset("activities.js")
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(files[strings.TrimPrefix(modulePath, "/")], module) {
+		return errors.New("missing or changed reader activities module")
+	}
+	if !bytes.Equal(files["_headers"], readerHeaders(opts.basePath, stylePath, scriptPath, modulePath)) {
+		return errors.New("missing or changed reader headers")
+	}
 	for _, required := range requiredOutputs {
 		if _, ok := files[required]; !ok {
 			return fmt.Errorf("the build is missing required output %q", required)
 		}
-	}
-
-	hasStylesheet := false
-	for name := range files {
-		if strings.HasPrefix(name, "assets/") && strings.HasSuffix(name, ".css") {
-			hasStylesheet = true
-			break
-		}
-	}
-	if !hasStylesheet {
-		return errors.New("the build contains no public stylesheet under assets/")
 	}
 
 	// The names are collected and sorted because the report and the walk both read better in a
@@ -116,12 +120,18 @@ func Validate(files map[string][]byte, baseURL string) error {
 
 		switch {
 		case strings.HasSuffix(name, ".html"):
-			if err := scanHTML(name, body, ownHost, scriptPath); err != nil {
+			doc, err := html.Parse(bytes.NewReader(body))
+			if err != nil {
+				return fmt.Errorf("parse %s: %w", name, err)
+			}
+			if err := scanHTML(name, doc, ownHost, opts.basePath+scriptPath, opts.basePath+modulePath, opts.basePath+stylePath); err != nil {
 				return err
 			}
-			if err := validateLinks(name, body, files, opts); err != nil {
+			if err := validateLinks(name, doc, files, opts); err != nil {
 				return err
 			}
+		case "/"+name == scriptPath, "/"+name == modulePath, "/"+name == stylePath:
+			// Exact bytes checked above.
 		case strings.HasSuffix(name, ".json"):
 			if err := scanJSON(name, body, ownHost, opts, files); err != nil {
 				return err
@@ -129,6 +139,10 @@ func Validate(files map[string][]byte, baseURL string) error {
 		case strings.HasSuffix(name, ".xml"):
 			if err := scanXML(name, body, ownHost, opts, files); err != nil {
 				return err
+			}
+		default:
+			if name != "_headers" && name != "robots.txt" && name != "verse-build.txt" {
+				return fmt.Errorf("unexpected reader asset %q", name)
 			}
 		}
 	}
@@ -148,16 +162,22 @@ func scanForSecrets(name string, body []byte) error {
 
 // scanHTML inspects structure, not text. A poem may contain any sequence of characters; what it
 // cannot do is create an attribute, a script element, or a link, because templ escapes text nodes.
-func scanHTML(name string, body []byte, ownHost string, scriptPath string) error {
-	doc, err := html.Parse(bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("parse %s: %w", name, err)
-	}
+func scanHTML(name string, doc *html.Node, ownHost, scriptPath, modulePath, stylePath string) error {
 
 	var walk func(*html.Node) error
-	scriptSeen := false
+	scriptSeen, moduleSeen, styleSeen := false, false, false
 	walk = func(node *html.Node) error {
 		if node.Type == html.ElementNode {
+			if node.Data == "link" {
+				for _, rel := range strings.Fields(htmlAttr(node, "rel")) {
+					if strings.EqualFold(rel, "stylesheet") {
+						if styleSeen || htmlAttr(node, "href") != stylePath {
+							return fmt.Errorf("%s references an unexpected stylesheet", name)
+						}
+						styleSeen = true
+					}
+				}
+			}
 			if node.Data == "script" {
 				// Interactive pages may load the publisher's content-addressed reader bundle.
 				//
@@ -173,7 +193,7 @@ func scanHTML(name string, body []byte, ownHost string, scriptPath string) error
 				if src != scriptPath {
 					return fmt.Errorf("%s contains a script element pointing at %q, which is not this build's own bundle", name, src)
 				}
-				if scriptSeen || name == "index.html" || name == "404.html" {
+				if scriptSeen {
 					return fmt.Errorf("%s contains a reader script outside the page's script budget", name)
 				}
 				scriptSeen = true
@@ -181,6 +201,12 @@ func scanHTML(name string, body []byte, ownHost string, scriptPath string) error
 
 			for _, attr := range node.Attr {
 				key := strings.ToLower(attr.Key)
+				if key == "data-activities" {
+					if name != "index.html" || attr.Val != modulePath || moduleSeen {
+						return fmt.Errorf("%s references an unexpected activities module", name)
+					}
+					moduleSeen = true
+				}
 				if strings.HasPrefix(key, "hx-") || strings.HasPrefix(key, "hx:") {
 					return fmt.Errorf("%s contains the htmx attribute %q", name, attr.Key)
 				}
@@ -203,7 +229,16 @@ func scanHTML(name string, body []byte, ownHost string, scriptPath string) error
 		return nil
 	}
 
-	return walk(doc)
+	if err := walk(doc); err != nil {
+		return err
+	}
+	if name == "index.html" && !moduleSeen {
+		return errors.New("home is missing its activities module reference")
+	}
+	if !scriptSeen || !styleSeen {
+		return fmt.Errorf("%s is missing its reader script or stylesheet", name)
+	}
+	return nil
 }
 
 // scriptSource reads a script element's source, and reports whether it had one at all.
@@ -357,12 +392,7 @@ func hostOf(address string) string {
 	return afterScheme
 }
 
-func validateLinks(name string, body []byte, files map[string][]byte, opts Options) error {
-	doc, err := html.Parse(bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("parse %s: %w", name, err)
-	}
-
+func validateLinks(name string, doc *html.Node, files map[string][]byte, opts Options) error {
 	var walk func(*html.Node) error
 	walk = func(node *html.Node) error {
 		if node.Type == html.ElementNode {

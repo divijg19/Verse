@@ -156,15 +156,14 @@ func TestPublicShellNavigatesOnScreen(t *testing.T) {
 				`class="public-rail public-rail--bottom"`,
 				`aria-label="Share"`,
 			)
-			if strings.Count(body, `class="rail-pill"`) != 2 {
+			if strings.Count(body, `<a class="rail-pill"`) != 2 {
 				t.Errorf("page %s does not carry its side rail and Share", page)
 			}
 		})
 	}
 }
 
-// TestPublicRailsPointAtEachOther checks the two-screen navigation: Home and Archive point at one
-// another, and neither carries a second pill.
+// TestPublicRailsPointAtEachOther checks the floating destinations on each reader page.
 func TestPublicRailsPointAtEachOther(t *testing.T) {
 	cases := []struct {
 		page        views.PublicPage
@@ -172,6 +171,9 @@ func TestPublicRailsPointAtEachOther(t *testing.T) {
 	}{
 		{page: views.PublicPageHome, right: "Archive"},
 		{page: views.PublicPageArchive, left: "Home"},
+		{page: views.PublicPageWork, left: "Home", right: "Archive"},
+		{page: views.PublicPageMissing, left: "Home", right: "Archive"},
+		{page: views.PublicPageShare, left: "Home"},
 	}
 
 	for _, tc := range cases {
@@ -189,6 +191,14 @@ func TestPublicRailsPointAtEachOther(t *testing.T) {
 
 			left := railLabelIn(body, "public-rail--left")
 			right := railLabelIn(body, "public-rail--right")
+			bottom := railLabelIn(body, "public-rail--bottom")
+			wantBottom := "Share"
+			if tc.page == views.PublicPageShare {
+				wantBottom = "Archive"
+			}
+			if bottom != wantBottom {
+				t.Errorf("bottom rail reads %q, want %q", bottom, wantBottom)
+			}
 			if left != tc.left {
 				t.Errorf("the left rail reads %q, want %q", left, tc.left)
 			}
@@ -230,8 +240,8 @@ func TestPublicBrandPillHoldsExternalSitesOnly(t *testing.T) {
 		`popover="auto"`,
 		`class="brand-menu-item" href="https://studio.example/"`,
 		`class="brand-menu-item" href="https://notes.example/"`,
-		`>Studio</span>`,
-		`>Notes</span>`,
+		`>Studio</a>`,
+		`>Notes</a>`,
 	)
 
 	// The site's own pages are not in the menu.
@@ -327,6 +337,25 @@ func TestPublicReaderNavigationAndSharingActions(t *testing.T) {
 	assertContainsAll(t, share, `data-work-path="/w/a"`, `data-studio-preview`, `<noscript>`, `href="/archive"`)
 }
 
+func TestReaderEnhancementsUsePublishedMountedLinks(t *testing.T) {
+	site := views.PublicSite{Title: "Verse", BasePath: "/verse", BaseURL: "https://verse.test/verse", Works: []views.PublicWork{{ID: "a", Path: "/w/a", Title: "River", Content: "River\n夜", PublishedAt: fixedPublicTime(1)}}}
+	home := renderComponent(t, views.PublicIndex(site))
+	assertContainsAll(t, home, `data-index="/verse/search.json"`, `id="discovery"`, `href="/verse/w/a"`, `class="passage"`, `class="cover"`)
+	archive := renderComponent(t, views.PublicArchive(site))
+	assertContainsAll(t, archive, `id="calendar" popover="auto"`, `class="results"`, `id="shelf"`, `id="order"`, `data-length="7"`, `class="eyebrow month-label"`)
+	body := renderComponent(t, views.PublicWorkPage(site, site.Works[0]))
+	assertContainsAll(t, body, `id="preferences"`, `id="remember"`, `class="reading"`, `class="work-colophon"`, `id="save"`, `href="/verse/share?work=a"`)
+	if strings.Contains(body, `id="another"`) {
+		t.Error("single work offers an unavailable second poem")
+	}
+	share := renderComponent(t, views.PublicShare(site))
+	assertContainsAll(t, share, `data-work-path="/verse/w/a"`, `class="card-options" hidden`, `name="shape"`, `popovertarget="export-card"`, `id="first"`, `id="last"`)
+	site.Works = nil
+	if strings.Contains(renderComponent(t, views.PublicIndex(site)), `data-saved`) {
+		t.Error("empty collection offers a saved shelf")
+	}
+}
+
 // TestPublicHomeShowsATeaserAndTheArchiveShowsEverything checks that the front page stays a teaser
 // while the archive is the complete server-rendered index.
 func TestPublicHomeShowsATeaserAndTheArchiveShowsEverything(t *testing.T) {
@@ -340,13 +369,14 @@ func TestPublicHomeShowsATeaserAndTheArchiveShowsEverything(t *testing.T) {
 	site := views.PublicSite{Title: "Verse", BaseURL: "https://verse.test", Works: works}
 
 	home := renderComponent(t, views.PublicIndex(site))
-	for _, want := range []string{"Work Four", "Work Three", "Work Two"} {
-		if !strings.Contains(home, want) {
-			t.Errorf("the front page does not show %q", want)
-		}
+	assertContainsAll(t, home, "Work Four", "Work Three", "Work Two", `id="welcome"`, `id="return-home"`, `id="wander" hidden`, `popovertarget="directions"`, `id="draft-body"`, `id="wordplay" hidden`, `id="play" hidden`)
+	if strings.Count(home, `class="work-card"`) != 3 {
+		t.Error("expected three recent work cards")
 	}
+	work := renderComponent(t, views.PublicWorkPage(site, works[0]))
+	assertContainsAll(t, between(work, `<section class="work-colophon"`, `</section>`), `id="another"`, `id="save"`, `popovertarget="copy"`)
 	if strings.Contains(home, "Work One") {
-		t.Error("the front page shows more works than its teaser")
+		t.Error("home shows more than three recent works")
 	}
 
 	archive := renderComponent(t, views.PublicArchive(site))
@@ -381,12 +411,7 @@ func TestPublicPagesDoNotBlatantlyTitleThemselves(t *testing.T) {
 	}
 }
 
-// TestPublicFrontScreenIsAHero checks the landing screen.
-//
-// The front screen is the site's only hero, and the line it leads with is the site's positioning
-// rather than its name. A reader arriving at the site for the first time learns what it is from
-// that line, and the sentence underneath says what they will find in it.
-func TestPublicFrontScreenIsAHero(t *testing.T) {
+func TestEmptyHomeRetainsSiteMetadata(t *testing.T) {
 	site := views.PublicSite{
 		Title:       "Verse",
 		Tagline:     "Poems, and the literary devices they are built from.",
@@ -397,15 +422,10 @@ func TestPublicFrontScreenIsAHero(t *testing.T) {
 	body := renderComponent(t, views.PublicIndex(site))
 
 	assertContainsAll(t, body,
-		`class="hero"`,
-		`class="hero-line">Poems, and the literary devices they are built from.</p>`,
-		`class="lede" itemprop="description">A selection of published work.</p>`,
+		`Nothing published yet.`,
+		`itemprop="slogan" content="Poems, and the literary devices they are built from."`,
+		`itemprop="description" content="A selection of published work."`,
 	)
-
-	// The name is in the pill, so the hero must not repeat it.
-	if strings.Contains(body, "hero-line\">Verse<") {
-		t.Error("the hero repeats the site's name")
-	}
 }
 
 // TestPublicShellHasNoFooter checks that the footer is absent from every reader page.
@@ -462,7 +482,7 @@ func railLabelIn(body string, railClass string) string {
 		return ""
 	}
 
-	rest := body[start:]
+	rest := between(body[start:], railClass, "</nav>")
 	labelAt := strings.Index(rest, `class="rail-label">`)
 	if labelAt < 0 {
 		return ""

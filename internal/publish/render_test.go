@@ -152,7 +152,7 @@ func TestRenderEscapesHostileContent(t *testing.T) {
 
 	page := string(files["w/33333333-3333-3333-3333-333333333333/index.html"])
 
-	// The page carries exactly one script: the archive's search and share bundle, which this build wrote.
+	// The page carries exactly one script: the reader bundle this build wrote.
 	// The hostile content must not add a second one, and must not have produced an inline script
 	// either, which is the form the content security policy forbids.
 	if got := strings.Count(page, "<script"); got != 1 {
