@@ -17,45 +17,57 @@ requires a passphrase to enter. The authoring app is private; its published work
 
 ## Requirements
 
-| Tool       | Version         | Notes                                                                                                                           |
-| ---------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Go         | 1.27.0 or newer | Declared in `go.mod`                                                                                                            |
-| templ CLI  | v0.3.1118       | Derived from `go.mod` by CI. Generated `*_templ.go` files are committed, so the CLI is only needed when editing a `.templ` file |
-| Bun        | `latest`        | Stylesheet build. CI, the `Dockerfile`, `render.yaml` and `.bun-version` all name the same policy; CI asserts they agree        |
-| PostgreSQL | 16 or newer     | Any instance; Neon is what production uses. Put it in the same region as the service -- see below                               |
-| TypeScript | 7.x             | Type checking only, and only through Bun's built-in `bun check` -- there is no `tsc` dependency                                 |
+| Tool       | Version         | Notes                                                                                                                    |
+| ---------- | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Go         | 1.27.0 or newer | Declared in `go.mod`                                                                                                     |
+| templ CLI  | v0.3.1118       | Derived from `go.mod` by CI. The dev runner regenerates the committed `*_templ.go` files on startup                      |
+| Bun        | `latest`        | Stylesheet build. CI, the `Dockerfile`, `render.yaml` and `.bun-version` all name the same policy; CI asserts they agree |
+| PostgreSQL | 16 or newer     | Required for `--db`, the full test suite and production authoring. Optional for sample previews.                         |
+| TypeScript | 7.x             | Type checking only, and only through Bun's built-in `bun check` -- there is no `tsc` dependency                          |
 
 ---
 
 ## Local setup
 
-Four commands, all invoked through Bun:
+Install Go, Bun and the templ CLI (version above), then run:
 
 ```bash
-# 1. Once per checkout: start a database and write the .env file.
-bun dev:setup
-
-# 2. Both sites, at once.
-bun dev
-
-# 3. One site on its own.
-bun dev:author
-bun dev:public
+bun install --frozen-lockfile
+bun dev                      # authoring on :8080 and reader on :4000
+bun dev:author               # only the author preview
+bun dev:public               # only the reader
 ```
 
-`bun dev` starts both servers together and prints where each one is:
+Open <http://localhost:8080> or <http://localhost:4000>. All three commands default to the
+24 sample works in `scripts/collection.json`. No PostgreSQL, Docker, login or `.env` setup is
+required. The author preview uses the normal views with a disposable collection. Try writing,
+editing, history, publishing, withdrawing, recycling and restoring. When both sites run together,
+changes to published work rebuild the reader. Authentication, submission links and guest workflows
+require `--db`.
 
+```bash
+bun dev --fixture empty      # or single, default, large (1,024 works)
+bun dev --from works.json    # published-only Verse export, copied for the session
+bun dev:setup                # optional: initialize/reset local PostgreSQL
+bun dev --db                 # authenticated authoring and database-backed public build
+bun dev:author --db
+bun dev:public --db
 ```
-  authoring site   http://localhost:8080
-  public site      http://localhost:4000
-```
 
-`bun dev:author` serves only the authoring site, and `bun dev:public` only the public site. Each
-prints its own address when it is ready.
+Choose one data option per run. The preview binds to loopback. **Sample edits are temporary**:
+stopping the runner discards them. Before the first editing request, changing the source collection
+refreshes the samples. After that, export your edits and restart to load source changes.
+The runner keeps generated pages and sample state under ignored `.verse/dev-*` directories.
+It leaves `dist/`, the source export and `.env` alone. It removes cloud publication settings from
+child processes. Only `dev:setup` manages `.env` and resets the local library.
 
-The public preview rebuilds when a template changes: it regenerates the templates, republishes the
-site, and serves the new files. The authoring site is a compiled Go binary, so a template change
-needs a restart to take effect there.
+The runner watches Go, templ, TypeScript, styles, assets and the selected fixture. It rebuilds the
+author binary when needed, publishes the reader atomically and refreshes open previews. After
+editing a textarea, draft title or byline, reload that tab manually to protect unsaved work.
+The reader preview resolves directory indexes at the local root and serves the generated 404
+for missing paths. Use Wrangler for `/verse`, redirects and slashless URL checks.
+
+### Optional database setup
 
 `bun dev:setup` starts the PostgreSQL service from `compose.yaml`, writes a `.env` file, applies the
 migrations, and fills the library with generated work. It is the reset: run it again to start over.
@@ -90,7 +102,7 @@ go run ./cmd/seed -seed 7          # a different library of the same shape
 ```
 
 The file is gitignored, and Bun loads it into the environment of anything it runs, which is how
-`bun dev` passes those values to the server. **The application does not read a `.env` file.** There
+`bun dev --db` passes those values to the server. **The application does not read a `.env` file.** There
 is no dotenv loader in it, and there never was; what reads the file is Bun, before the process
 starts.
 
@@ -98,7 +110,7 @@ A variable already present in the environment wins over the file, so a one-off o
 editing:
 
 ```bash
-DATABASE_URL="postgres://verse:verse@localhost:5432/verse?sslmode=disable" bun dev
+DATABASE_URL="postgres://verse:verse@localhost:5432/verse?sslmode=disable" bun dev --db
 ```
 
 **The dev servers refuse a database that is not on this machine.** They write: the author server
@@ -109,12 +121,6 @@ against a hosted database. The seed command carries the same rule under `VERSE_S
 `bun dev` builds the Tailwind stylesheet before starting the server. The stylesheet is a build
 artifact and is not committed, so without it the application renders unstyled; the step is part of
 the command rather than something to remember.
-
-`bun dev:public` publishes the public site into `dist/` and serves it, so the reading surface can
-be inspected at <http://localhost:4000> without a deploy. It serves the same contract the
-deployment does: `/` and `/archive` resolve to their `index.html`, and an unknown path
-answers with the built `404.html`. The public build reads the published set from the database, so it
-needs a `DATABASE_URL` that has published work in it.
 
 The equivalent manual steps, for a checkout where the scripts are inconvenient:
 
@@ -840,12 +846,15 @@ origin; there is no build timestamp, so two builds from the same input are byte-
 
 ### The reader's site, and where its navigation lives
 
-The front page points to the **Archive**, the complete index of published works. Each title opens
-its own reading view. A **Share** link with a down arrow at the bottom of the Archive and work views
-opens `/share`. From a work view, that link preselects the work.
+Home opens on a fixed two-line passage. Choose Wordplay, Wander, Write or Play to enter
+an activity, and use the Home pill to return without leaving the page. The three most recent
+works appear in a single row of cards that scrolls horizontally on narrow screens.
+The header and navigation stay in place while the list or a long poem scrolls.
+On narrow screens navigation moves to the bottom.
+**Share** opens `/share` and preselects the current work when opened from a poem.
 
 The brand pill opens a native portfolio switcher. Its links navigate in the same tab, and the
-current site is marked. The site's own pages are linked on the screen.
+current site is omitted. The site's own pages are linked on the screen.
 
 The built-in switcher destinations are:
 
@@ -853,9 +862,8 @@ The built-in switcher destinations are:
 | --------- | -------------------------------- | -------------------------------------------------- |
 | Lys       | `https://divijganjoo.me/`        | none needed                                        |
 | Arcadia   | `https://divijganjoo.me/arcadia` | `https://arcadia-web.divijganjoo2003.workers.dev/` |
-| Verse     | `https://divijganjoo.me/verse`   | `https://verse.divijganjoo2003.workers.dev/verse`  |
 
-Verse is the current entry. Exegesis and Iris are deferred. The switcher uses canonical
+Exegesis and Iris are deferred. The switcher uses canonical
 addresses; the Worker addresses are manual operational fallbacks, not navigation destinations.
 
 The `-links` flag overrides the built-in list:
@@ -868,8 +876,7 @@ go run ./cmd/publish -out dist \
 
 The list is comma-separated `Label=URL` pairs; a label may contain spaces and a URL may not
 contain a comma. A link with no label, no URL, or a URL that is not an `http` or `https` address
-stops the build rather than producing an empty menu entry. A mounted build adds the active Verse
-entry when the override omits it. A direct render with no links still produces a plain link home.
+stops the build rather than producing an empty menu entry. Mounted builds allow only Lys and Arcadia. A direct render with no links still produces a plain link home.
 
 Each work view and the Share studio offer **Copy Text**, **Copy Link** and **Card Export**. The
 authoring side's Share screen has those three plus separate private and public submission link
@@ -887,8 +894,9 @@ The studio fetches only the selected work page and draws a preview using that sa
 anonymous `/p/{token}` page is a different surface — an authoring-origin
 capability page, not a published artifact. It shows the linked work's body once, read-only, and its
 Copy Text reads that rendered text from its own DOM; it holds no other work, no draft and no
-authoring chrome. Card Export draws a 1200x630 PNG on a canvas from the same text and saves it
-locally, with no request to any other origin.
+authoring chrome. Card Export saves a PNG locally. The reader studio supports landscape, square and portrait,
+three palettes, type and alignment choices and a range of body lines. Cards identify excerpts;
+Copy Text always uses the full work.
 
 On the authoring side, **Copy Link** copies the reader address. It requires a published work and
 `PUBLIC_BASE_URL`. **Copy Private Link** and **Copy Public Link** instead issue the first submission
@@ -975,14 +983,14 @@ or silently lose the grant. Rows are marked with `revoked_at` and `applied_at` r
 because the record of a capability and a suggestion is part of the work's history.
 
 The build refuses to write if validation fails. Validation checks that the required files exist, that
-no authoring route, asset, htmx attribute, script element, or secret name reached the output, and
+no authoring route, private asset, htmx attribute, unauthorized script or secret name reached the output, and
 that every internal link resolves. It runs before the previous `dist/` is replaced, so a failed build
 leaves the last good site in place.
 
-Work pages use `/w/<uuid>/` for now. The identifier is stable and is not derived from the text, so
+Work pages use `/w/<uuid>` within the configured mount. The identifier is stable and is not derived from the text, so
 editing a work cannot change its address. A future `works`/slug migration is additive: existing
 URLs must keep resolving, either directly or through a redirect. `search.json` carries only an id, a
-path, a title, a date, and a bounded excerpt; full body text is not published twice.
+path, a title, a date, a character count and a bounded excerpt; full body text is not published twice.
 
 **The archive lists a title and an excerpt.** The excerpt is the same bounded summary the search
 index and the work page's meta description carry, so nothing is published that was not already. It
@@ -1002,7 +1010,10 @@ but only Lys controls the rules in the portfolio host's root `/robots.txt`.
 The public site deploys to Cloudflare Workers Static Assets as the Worker `verse`. `wrangler.jsonc`
 is committed, so the deploy never runs Wrangler's interactive setup. The committed `name` must stay
 identical to the Worker name in the Cloudflare dashboard. The Worker is assets-only: it has no
-runtime entry script or asset binding.
+runtime entry script or asset binding. The publisher writes and validates `_headers` for the
+Worker. It limits resources to this origin, blocks framing and form submissions, and sets
+one-year immutable caching only for the three content-addressed files. HTML, the build marker,
+collection data and missing assets retain the Worker's revalidation behaviour.
 
 ### Portfolio gateway contract
 
@@ -1243,10 +1254,47 @@ Bun does not downlevel. A `??` written in a source file is a `??` in the output,
 tsconfig says, so the transpile floor is held by the `lib` setting -- an ES2022 library call is a
 type error -- and by the rule that the source stays inside ES2020.
 
-The Archive, work views, and Share studio use one first-party bundle. Home and 404 load no
-JavaScript. The Archive search box starts hidden and searches the rendered titles and excerpts
+Each page loads the reader script. Home loads a second, content-addressed module on first use
+of Wander, Write or Play. Both scripts are embedded and verified by the publisher.
+
+- **Wordplay:** change an underlined word or choose Again. Options lets you lock individual
+  words, copy the composition or take it into Write. Without JavaScript the opening lines,
+  recent links, portfolio switcher and ordinary navigation still work.
+- **Wander:** opens on the daily poem or this tab's latest selection for the day. Next draws
+  without replacement. Previous keeps up to 30 selections while Home is open.
+- **Write:** one draft, with optional title and byline. The default recovery copy uses
+  `sessionStorage`. Draft → Keep on this device moves it to `localStorage` after checking
+  the new copy. Clear draft removes this tab's copy and its unchanged kept draft, leaving
+  another tab's replacement intact. Browser storage is shared with scripts on this origin;
+  it is not encrypted or a backup. Export a copy before closing if storage is unavailable.
+  Writing stays in the browser. Native sharing sends text to the destination you choose.
+  Text export preserves the complete body. Card previews identify excerpts and shortened titles.
+- **Play:** Fragments lets you swap lines by selecting two of them or dragging one onto another.
+  Missing word asks which word the author used. Both use published excerpts from `search.json`,
+  fetched only when entering Play or Wander. Daily repeats the day's puzzle; Another changes it
+  when there are enough eligible works.
+
+The Aa menu controls appearance, size, typeface and history. Preferences and saved identifiers
+stay in `verse.reader.*` local storage. The recent list holds up to 500 identifiers, and a
+separate read set keeps older works out of Unread. Disabling history clears both. Focus mode
+exits with Escape.
+The bottom Share pill preselects the current work when opened from a reading page. Share itself
+has Home on the left and Archive at the bottom. On a reading page Another sits with Save and Copy.
+The Archive search box starts hidden and searches the rendered titles and excerpts
 without fetching `/search.json`. Broad searches show results in batches of 40. The complete
 unfiltered list of published works is available without JavaScript.
+
+For an optional browser regression check, run `bun dev` with the default sample collection.
+With Node, `playwright-core` and a Chromium executable available, run:
+
+```sh
+CHROMIUM=/path/to/chromium node scripts/reader-browser.mjs http://localhost:4000
+```
+
+The last argument can also be a local mounted URL, e.g. `http://127.0.0.1:8814/verse`.
+The check uses fresh browser contexts, real clipboard writes and downloads, and simulated
+storage and network failures. It also checks daily rollover, long Unicode cards, filtering,
+keyboard navigation, menu typography and layout stability across viewport sizes.
 
 ### `render.yaml` is the source of truth; the dashboard must mirror it
 
@@ -1448,7 +1496,7 @@ to the live service deliberately and knowingly.
 | `refusing to start: authentication is not configured`                        | `VERSE_AUTHORIZATION` or `VERSE_AUTH_SECRET` is unset, or either is under its minimum (16 and 32) | Set both in the environment and restart. The message states both minimums                                                                                                                                      |
 | `too many failed attempts` (HTTP 429)                                        | The caller is rate limited; the body is deliberately numberless                                   | Wait for `Retry-After`. If it is you and you have not been guessing, see the rate-limit section above                                                                                                          |
 | `database connection failed`                                                 | `DATABASE_URL` unset, unreachable, or the database is asleep                                      | Check the variable; managed databases need a moment to resume                                                                                                                                                  |
-| `DATABASE_URL environment variable not set`                                  | The variable is not in the process environment                                                    | Export it, or run `bun dev`, which reads a `.env` file. The application itself never reads one                                                                                                                 |
+| `DATABASE_URL environment variable not set`                                  | The variable is not in the process environment                                                    | Export it, or run `bun dev --db`, which reads a `.env` file. The application itself never reads one                                                                                                            |
 | `database migration failed: ... another process has held the migration lock` | Two instances are migrating at once, or one died holding the lock                                 | Usually transient; the wait is bounded at 30s. If it persists, check for an instance stuck in `pg_locks`                                                                                                       |
 | `database schema is not ready: the poems table does not exist`               | The migration runner reported success but the `poems` table is absent                             | A real inconsistency between the runner and the application; check `schema_migrations` and the migration files                                                                                                 |
 | `migration <file> was modified after it was applied`                         | An already-applied `.sql` file was edited                                                         | Restore the original file, or write a new migration. Do not edit history                                                                                                                                       |

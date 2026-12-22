@@ -23,11 +23,15 @@ no algorithmic interference.
 ## Get started
 
 ```bash
-bun run dev:setup     # database, local .env, migrations
-bun run dev           # authoring site on :8080, reader's site on :4000
+bun install --frozen-lockfile
+bun dev               # session-only sample collection, no database
+# Optional, for persistent authoring:
+bun dev:setup         # initializes or resets local PostgreSQL and writes .env
+bun dev --db
 ```
 
-Open <http://localhost:8080> and enter the passphrase from `.env`. For manual setup, deployment,
+Open <http://localhost:8080> to write and <http://localhost:4000> to read. Only `--db` requires
+the passphrase from `.env`. Install Go, Bun and the templ CLI first. For manual setup, deployment,
 environment variables, backups and troubleshooting, see [RUNNING.md](RUNNING.md).
 
 ## Documentation

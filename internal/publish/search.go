@@ -16,6 +16,7 @@ type searchEntry struct {
 	Title     string `json:"title"`
 	Published string `json:"published"`
 	Excerpt   string `json:"excerpt"`
+	Length    int    `json:"length"`
 }
 
 type searchIndex struct {
@@ -26,8 +27,8 @@ type searchIndex struct {
 // searchJSON is the trimmed client-side search index.
 //
 // D12's default is deliberate: no full body text, no third-party index, no build-time search bundle.
-// The archive page is the no-JavaScript fallback and carries every work; this file only makes a
-// future enhancement possible without publishing the library twice.
+// The archive page is the no-JavaScript fallback and carries every work; this file only makes discovery
+// possible without publishing the library twice.
 func searchJSON(site publictempl.PublicSite) ([]byte, error) {
 	entries := make([]searchEntry, 0, len(site.Works))
 	for _, work := range site.Works {
@@ -37,6 +38,7 @@ func searchJSON(site publictempl.PublicSite) ([]byte, error) {
 			Title:     work.Title,
 			Published: work.ISODate(),
 			Excerpt:   work.Excerpt,
+			Length:    len([]rune(work.Content)),
 		})
 	}
 

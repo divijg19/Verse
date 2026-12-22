@@ -6,7 +6,7 @@
     "fmt:go": "golangci-lint fmt --diff",
     "templ": "templ generate",
     "vet": "go vet ./...",
-    "lint": "golangci-lint run ./...",
+    "lint": "golangci-lint run ./... && golangci-lint run --build-tags=versepreview ./cmd/preview ./internal/handlers",
     "staticcheck": "staticcheck ./cmd/... ./internal/... ./templ/... ./tests/...",
     "vuln": "govulncheck ./...",
     "dev": "bun scripts/dev.ts all",
@@ -15,13 +15,13 @@
     "dev:setup": "bun scripts/dev.ts setup",
     "build": "go build ./...",
     "qa": "bun fmt --check && bun check && bun scripts/build_js.ts --check && bun fmt:go && bun vet && bun lint && bun staticcheck && bun vuln && bun run test",
-    "test": "bun test && go test ./... -count=1 -race"
+    "test": "bun test && go test ./... -count=1 -race && go test -tags versepreview ./cmd/preview ./internal/handlers -run TestPreview -race"
   },
   "dependencies": {
     "@tailwindcss/cli": "^4.3.5"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "tailwindcss": "^4.3.5"
   }
 }

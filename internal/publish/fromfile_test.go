@@ -309,7 +309,7 @@ func TestTheExcerptIsDrawnFromTheBody(t *testing.T) {
 
 	scratch := newScratch(t, dsn, "fromfile_excerpt")
 	seed(t, ctx, scratch,
-		seedPoem{id: "eeeeeeee-0000-0000-0000-000000000051", content: "A Published Work\n\nA body that belongs to it.", published: true},
+		seedPoem{id: "eeeeeeee-0000-0000-0000-000000000051", content: "A Published Work\n\nA body that\nbelongs to it.", published: true},
 	)
 
 	previous := database.Pool
@@ -324,14 +324,7 @@ func TestTheExcerptIsDrawnFromTheBody(t *testing.T) {
 		t.Fatalf("loaded %d works, want 1", len(works))
 	}
 
-	excerpt := works[0].Excerpt
-	if excerpt == "" {
-		t.Fatal("the excerpt is empty")
-	}
-	if bytes.Contains([]byte(excerpt), []byte("A Published Work")) {
-		t.Errorf("the excerpt repeats the title: %q", excerpt)
-	}
-	if !bytes.Contains([]byte(excerpt), []byte("A body that belongs to it.")) {
-		t.Errorf("the excerpt is not the body: %q", excerpt)
+	if excerpt := works[0].Excerpt; excerpt != "A body that\nbelongs to it." {
+		t.Errorf("the excerpt must omit the title and preserve the poem's lines: %q", excerpt)
 	}
 }

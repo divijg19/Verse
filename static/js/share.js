@@ -32,23 +32,29 @@
   var titleFont = 'italic 44px Georgia, Cambria, "Times New Roman", serif';
   var bodyFont = '28px Georgia, Cambria, "Times New Roman", serif';
   var metaFont = "18px ui-sans-serif, system-ui, sans-serif";
-  function wrap(ctx, text, maxWidth) {
+  var graphemes;
+  function wrap(ctx, text, maxWidth, limit) {
     const lines = [];
-    for (const paragraph of text.split(`
-`)) {
+    for (const paragraph of text.split(
+      `
+`,
+      limit + 1,
+    )) {
+      if (lines.length > limit) break;
       if (paragraph.trim() === "") {
         lines.push("");
         continue;
       }
       let line = "";
-      for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-        const candidate = line === "" ? word : `${line} ${word}`;
+      for (const [word] of paragraph.matchAll(/\s+|\S+/gu)) {
+        const candidate = line + word;
         if (ctx.measureText(candidate).width <= maxWidth) {
           line = candidate;
           continue;
         }
         if (line !== "") {
           lines.push(line);
+          if (lines.length > limit) return lines;
           line = "";
         }
         if (ctx.measureText(word).width <= maxWidth) {
@@ -56,12 +62,18 @@
           continue;
         }
         let fragment = "";
-        for (const character of word) {
+        if (typeof Intl.Segmenter === "function")
+          graphemes ??= new Intl.Segmenter(undefined, {
+            granularity: "grapheme",
+          });
+        for (const part of graphemes?.segment(word) ?? word) {
+          const character = typeof part === "string" ? part : part.segment;
           if (
             ctx.measureText(fragment + character).width > maxWidth &&
             fragment
           ) {
             lines.push(fragment);
+            if (lines.length > limit) return lines;
             fragment = "";
           }
           fragment += character;
@@ -74,42 +86,65 @@
     }
     return lines;
   }
-  function renderCard(work) {
+  function renderCard(work, options) {
     const canvas = document.createElement("canvas");
     canvas.width = 1200;
-    canvas.height = 630;
+    canvas.height = options?.height ?? 630;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       throw new Error("this browser cannot draw a card");
     }
-    ctx.fillStyle = "#0f0f12";
+    const light = options?.paper === "ivory";
+    ctx.fillStyle = light
+      ? "#f8f3e8"
+      : options?.paper === "plum"
+        ? "#3e2035"
+        : "#17151e";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const inset = 96;
     const width = canvas.width - inset * 2;
-    ctx.fillStyle = "#c9a7ff";
+    const x = options?.center ? canvas.width / 2 : inset;
+    ctx.textAlign = options?.center ? "center" : "left";
+    ctx.fillStyle = light ? "#765398" : "#dbc4fc";
     ctx.font = metaFont;
-    ctx.fillText("VERSE", inset, inset + 6);
-    ctx.fillStyle = "#f2f0ec";
-    ctx.font = titleFont;
-    const titleLines = wrap(ctx, work.title || "Untitled", width).slice(0, 2);
-    let y = inset + 88;
-    for (const line of titleLines) {
-      ctx.fillText(line, inset, y);
+    if (!work.personal) ctx.fillText("V E R S E", x, inset + 6);
+    ctx.fillStyle = light ? "#29242b" : "#f2f0ec";
+    ctx.font = options?.sans ? "44px system-ui" : titleFont;
+    const titleLines =
+      work.personal && !work.title
+        ? []
+        : wrap(ctx, work.title || "Untitled", width, 2);
+    canvas.dataset.titleCut = String(titleLines.length > 2);
+    let y = work.personal ? inset + 22 : inset + 88;
+    for (const line of titleLines.slice(0, 2)) {
+      ctx.fillText(line, x, y);
       y += 58;
     }
     y += 18;
-    ctx.fillStyle = "#cfcdc8";
-    ctx.font = bodyFont;
-    const bodyLines = wrap(ctx, work.body, width);
+    ctx.fillStyle = light ? "#39303c" : "#e6ded7";
+    ctx.font = options?.sans ? "28px system-ui" : bodyFont;
     const room = Math.max(0, Math.floor((canvas.height - inset - y - 90) / 42));
+    const bodyLines = wrap(ctx, work.body, width, room);
     for (const line of bodyLines.slice(0, room)) {
-      ctx.fillText(line, inset, y);
+      ctx.fillText(line, x, y);
       y += 42;
     }
-    ctx.fillStyle = "#9a968f";
+    const partial =
+      options?.excerpt || titleLines.length > 2 || bodyLines.length > room;
+    canvas.dataset.excerpt = String(partial);
+    ctx.fillStyle = light ? "#635673" : "#c2b8ce";
     ctx.font = metaFont;
-    const footer = work.published || work.address;
-    ctx.fillText(footer.slice(0, 90), inset, canvas.height - inset);
+    const footer = work.personal
+      ? (work.byline ?? "")
+      : work.published || work.address;
+    ctx.fillText(
+      [partial ? "Excerpt" : "", footer].filter(Boolean).join("   ·   "),
+      x,
+      canvas.height - inset,
+      width,
+    );
+    if (options)
+      ctx.fillText(work.address, x, canvas.height - inset + 36, width);
     return canvas;
   }
   function savePNG(work, preview) {

@@ -3,9 +3,6 @@ package templ
 import "fmt"
 
 // publicRailFor returns the navigation pill on one side of a page, and whether there is one.
-//
-// The two sides of a page are its neighbors. The two reader screens have one neighbor each; a
-// work and the not-found page do too. A blank side renders nothing rather than an empty pill.
 func publicRailFor(page PublicPage, side string) (PublicRail, bool) {
 	left, right := publicRails(page)
 	switch side {

@@ -1,3 +1,4 @@
+import { options, sample, validateFixture } from "./fixtures";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -200,4 +201,57 @@ describe("resolveRequest", () => {
     expect(resolveRequest(root, "/../secret.txt")).toBeNull();
     expect(resolveRequest(root, "/%2e%2e/secret.txt")).toBeNull();
   });
+});
+
+describe("development modes", () => {
+  for (const mode of ["all", "public", "author"]) {
+    test(`${mode} only uses PostgreSQL when explicitly requested`, () => {
+      expect(options([mode]).db).toBe(false);
+      expect(options([mode, "--db"]).db).toBe(true);
+      expect(options([mode, "--from", "works.json"]).source).toBe("works.json");
+    });
+  }
+  test("rejects conflicting and incomplete options", () => {
+    for (const args of [
+      ["setup", "--db"],
+      ["all", "--fixture", "other"],
+      ["public", "--from"],
+      ["author", "--db", "--fixture", "empty"],
+      ["all", "--from", "file", "--db"],
+    ])
+      expect(() => options(args)).toThrow();
+  });
+  for (const [name, count] of Object.entries({
+    default: 24,
+    empty: 0,
+    single: 1,
+    large: 1024,
+  })) {
+    test(`${name} has deterministic dates and distinct identifiers`, () => {
+      const text = sample(name);
+      expect(text).toBe(sample(name));
+      const { poems } = JSON.parse(text);
+      expect(poems).toHaveLength(count);
+      expect(new Set(poems.map((p: { id: string }) => p.id)).size).toBe(count);
+    });
+  }
+});
+
+test("fixture mode refuses private, incomplete and ambiguous exports", () => {
+  const source = sample("single");
+  validateFixture(source);
+  const {
+    poems: [work],
+    ...metadata
+  } = JSON.parse(source);
+  for (const poems of [
+    [work, work],
+    [{ ...work, versions: [{}] }],
+    [{ ...work, published_at: null }],
+    [{ ...work, deleted_at: work.created_at }],
+    [{ ...work, content: "" }],
+  ])
+    expect(() =>
+      validateFixture(JSON.stringify({ ...metadata, poems })),
+    ).toThrow();
 });

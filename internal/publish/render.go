@@ -32,20 +32,25 @@ func Render(works []publictempl.PublicWork, opts Options) (map[string][]byte, er
 		return nil, err
 	}
 
+	activitiesPath, activities, err := publicAsset("activities.js")
+	if err != nil {
+		return nil, err
+	}
 	site := publictempl.PublicSite{
-		Title:       opts.Title,
-		Description: opts.Description,
-		Tagline:     opts.Tagline,
-		BaseURL:     opts.BaseURL,
-		BasePath:    opts.basePath,
-		AssetPath:   assetPath,
-		ScriptPath:  scriptPath,
-		Digest:      opts.Digest,
-		Works:       works,
-		Links:       opts.Links,
+		ActivitiesPath: activitiesPath,
+		Title:          opts.Title,
+		Description:    opts.Description,
+		Tagline:        opts.Tagline,
+		BaseURL:        opts.BaseURL,
+		BasePath:       opts.basePath,
+		AssetPath:      assetPath,
+		ScriptPath:     scriptPath,
+		Digest:         opts.Digest,
+		Works:          works,
+		Links:          opts.Links,
 	}
 
-	files := make(map[string][]byte, len(works)+8)
+	files := make(map[string][]byte, len(works)+12)
 	add := func(name string, component templ.Component) error {
 		if _, exists := files[name]; exists {
 			return fmt.Errorf("two outputs would be written to %q", name)
@@ -81,6 +86,8 @@ func Render(works []publictempl.PublicWork, opts Options) (map[string][]byte, er
 
 	files[strings.TrimPrefix(assetPath, "/")] = assetBytes
 	files[strings.TrimPrefix(scriptPath, "/")] = scriptBytes
+	files[strings.TrimPrefix(activitiesPath, "/")] = activities
+	files["_headers"] = readerHeaders(opts.basePath, assetPath, scriptPath, activitiesPath)
 	files["robots.txt"] = robotsTXT()
 
 	if files["search.json"], err = searchJSON(site); err != nil {

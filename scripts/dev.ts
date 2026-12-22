@@ -1,32 +1,11 @@
-// The local development servers.
-//
-// One file, four modes, because the four jobs share nearly all of their machinery: the same
-// environment, the same ports, the same build outputs, and the same need to be interrupted
-// cleanly.
-//
-//   bun scripts/dev.ts setup    one-time: start postgres, write the .env file, and fill the library
-//   bun scripts/dev.ts author   the authoring site on http://localhost:8080
-//   bun scripts/dev.ts public   the public site on http://localhost:4000
-//   bun scripts/dev.ts all      both of the above, at once
-//
-// Three things about this shape are deliberate.
-//
-// The commands are Bun programs rather than shell script strings. Bun loads .env into its own
-// environment, but a `bun run` script string is executed by Bun Shell, and Bun Shell does not hand
-// those loaded values to the children it starts. A `go run` underneath a script string therefore
-// begins with an empty DATABASE_URL, and the server refuses to start with a message that points at
-// the environment rather than at the script.
-//
-// The public site is served from this process rather than by a second one. It is a directory of
-// files, and serving it in-process means a rebuild is a function call instead of a subprocess, so
-// the preview follows an edit without being restarted.
-//
-// And the servers refuse a database that is not on this machine. They write: the author server
-// saves work, and the public build publishes it. Pointed at a hosted database, that is somebody's
-// real work, and a refusal is the only thing that makes "local development never touches
-// production" a property rather than a habit.
+// Development boots without credentials. Only setup owns .env and database initialization.
+import { collection, options, sample, validateFixture } from "./fixtures";
 
 import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  renameSync,
   existsSync,
   readFileSync,
   statSync,
@@ -34,11 +13,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join, normalize, resolve } from "node:path";
+import { dirname, join, normalize, resolve } from "node:path";
 
 const authorPort = 8080;
 const publicPort = 4000;
-const publicRoot = "dist";
 
 // ---------------------------------------------------------------------------------------------
 // Setup
@@ -321,13 +299,27 @@ function requireLocalDatabase(): void {
 
   let host: string;
   try {
-    host = new URL(dsn).hostname;
+    const url = new URL(dsn);
+    if (
+      !["postgres:", "postgresql:"].includes(url.protocol) ||
+      Array.from(url.searchParams.keys()).some((key) =>
+        ["host", "hostaddr", "service", "servicefile"].includes(
+          key.toLowerCase(),
+        ),
+      )
+    )
+      throw new Error();
+    host = url.hostname;
   } catch {
-    console.error(`DATABASE_URL cannot be parsed: ${dsn}`);
+    console.error("DATABASE_URL cannot be parsed");
     process.exit(1);
   }
 
-  if (host === "localhost" || host === "::1" || host.startsWith("127.")) {
+  if (
+    host === "localhost" ||
+    host === "[::1]" ||
+    /^127(\.\d{1,3}){3}$/.test(host)
+  ) {
     return;
   }
 
@@ -371,10 +363,10 @@ async function setup(): Promise<void> {
   console.log("done. start the application with:");
   console.log("");
   console.log(
-    "  bun dev          the authoring site and the public site, together",
+    "  bun dev --db     the authoring site and the public site, together",
   );
-  console.log("  bun dev:author   the authoring site alone");
-  console.log("  bun dev:public   the public site alone");
+  console.log("  bun dev:author --db the authoring site alone");
+  console.log("  bun dev:public --db the public site alone");
   console.log("");
   console.log(`the work is read from ${databaseHostOf(localDatabaseURL)}`);
   console.log(`the passphrase is in ${envPath} as VERSE_AUTHORIZATION`);
@@ -387,69 +379,20 @@ async function setup(): Promise<void> {
 // run executes a command, waits for it, and returns its exit status.
 //
 // The child inherits this process's environment, which is where the .env values live.
-async function run(command: string[]): Promise<number> {
-  console.log(`\n$ ${command.join(" ")}\n`);
-  const proc = Bun.spawn(command, { stdout: "inherit", stderr: "inherit" });
-  return await proc.exited;
-}
-
-// pipe copies a child's output to this process's, one line at a time, with a label.
-//
-// Two servers writing to one terminal is unreadable without it: the lines interleave and there is
-// no way to tell which produced which.
-async function pipe(
-  stream: ReadableStream<Uint8Array>,
-  label: string,
-): Promise<void> {
-  for await (const chunk of stream) {
-    const text = new TextDecoder().decode(chunk);
-    for (const line of text.split("\n")) {
-      if (line.length > 0) {
-        process.stdout.write(`[${label}] ${line}\n`);
-      }
-    }
-  }
-}
-
-// startServer starts a long-running command and returns it.
-//
-// The signal handlers exist because a terminal sends SIGINT to the whole foreground process group,
-// so a child would otherwise be signalled twice: once by the terminal and once by this handler.
-// Forwarding it explicitly means the child is asked to stop once, and this process waits for it to
-// actually stop rather than leaving it running.
-function startServer(
-  command: string[],
-  label: string,
-  prefix: boolean,
-): ReturnType<typeof Bun.spawn> {
-  const proc = Bun.spawn(command, {
-    stdout: prefix ? "pipe" : "inherit",
-    stderr: prefix ? "pipe" : "inherit",
-    env: { ...process.env },
+const children = new Set<Bun.Subprocess>();
+function spawn(command: string[], env = process.env) {
+  const child = Bun.spawn(command, {
+    env,
+    stdout: "inherit",
+    stderr: "inherit",
   });
-
-  if (prefix && proc.stdout && proc.stderr) {
-    void pipe(proc.stdout, label);
-    void pipe(proc.stderr, label);
-  }
-
-  let stopping = false;
-  const forward = (signal: NodeJS.Signals) => {
-    if (stopping) {
-      return;
-    }
-    stopping = true;
-    proc.kill(signal);
-  };
-  process.on("SIGINT", forward);
-  process.on("SIGTERM", forward);
-
-  return proc;
+  children.add(child);
+  void child.exited.then(() => children.delete(child));
+  return child;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The public site
-// ---------------------------------------------------------------------------------------------
+async function run(command: string[]) {
+  return await spawn(command).exited;
+}
 
 // resolveRequest maps a request path to a file inside the root, or null when there is none.
 //
@@ -480,228 +423,6 @@ export function resolveRequest(root: string, urlPath: string): string | null {
   return existsSync(target) ? target : null;
 }
 
-// servePublic serves the built site for content preview: a directory route resolves to its
-// index.html, and an unknown path answers 404 with the built 404.html.
-//
-// It is not a Cloudflare routing oracle. It does not emulate assets.base_path, html_handling,
-// Worker redirects or the mounted /verse prefix; use Wrangler preview for those.
-function servePublic(root: string, port: number): void {
-  const absolute = resolve(root);
-  const notFoundPage = join(absolute, "404.html");
-
-  Bun.serve({
-    port,
-    async fetch(request) {
-      const path = new URL(request.url).pathname;
-      const file = resolveRequest(absolute, path);
-
-      if (file) {
-        return new Response(Bun.file(file));
-      }
-      if (existsSync(notFoundPage)) {
-        return new Response(Bun.file(notFoundPage), { status: 404 });
-      }
-      return new Response("not found", { status: 404 });
-    },
-  });
-}
-
-// buildPublic regenerates the templates and republishes the site.
-//
-// The templates are compiled into Go, so a template edit is not visible in the output until it has
-// been regenerated. The publish step then reads the published set from the database and writes the
-// whole directory atomically, which is what lets the server keep serving while a build happens.
-async function buildPublic(): Promise<boolean> {
-  const templ = await run(["templ", "generate"]);
-  if (templ !== 0) {
-    return false;
-  }
-
-  // The bundles are rebuilt before the site is published, because the public one is embedded in
-  // the publish binary: a TypeScript edit that did not reach it would ship the old script.
-  const bundles = await run(["bun", "scripts/build_js.ts"]);
-  if (bundles !== 0) {
-    return false;
-  }
-  const publish = await run([
-    "go",
-    "run",
-    "./cmd/publish",
-    "-out",
-    publicRoot,
-    "-base-url",
-    `http://localhost:${publicPort}`,
-  ]);
-  return publish === 0;
-}
-
-// The generated stylesheet.
-//
-// It is build output, so watching it would make the build trigger itself: the Tailwind step writes
-// it, the write fires the watcher, and the watcher runs the Tailwind step again.
-const generatedStylesheet = join(
-  import.meta.dir,
-  "..",
-  "static",
-  "css",
-  "output.css",
-);
-
-// isWatched decides whether a changed path should trigger a rebuild.
-//
-// The generated Go files are excluded: the build regenerates them, and watching them would make the
-// build trigger itself. The generated stylesheet is excluded for the same reason.
-//
-// The public stylesheet is included. It is a committed hand-written file under internal/, and it is
-// the whole of the reader site's appearance: a change to it changes the output of the build, so it
-// has to trigger the build. Leaving it out meant an edit to the reader's stylesheet showed nothing
-// until the server was restarted.
-function isWatched(filename: string | Buffer | null): boolean {
-  if (typeof filename !== "string") {
-    return false;
-  }
-  if (filename.endsWith("_templ.go")) {
-    return false;
-  }
-  if (resolve(import.meta.dir, "..", filename) === generatedStylesheet) {
-    return false;
-  }
-  return (
-    filename.endsWith(".templ") ||
-    filename.endsWith(".go") ||
-    filename.endsWith(".css") ||
-    filename.endsWith(".ts")
-  );
-}
-
-// watchSources calls onChange when a source file changes, and returns a function that stops
-// watching.
-function watchSources(
-  onChange: () => void,
-  accepts: (filename: string) => boolean = () => true,
-): () => void {
-  // The static directory is watched for the authoring stylesheet's source. It is not a build
-  // output directory -- the one generated file in it is excluded above -- but it does hold
-  // static/css/input.css, which is where the authoring site's stylesheet starts.
-  const roots = ["templ", "internal", "cmd", "web/ts", "static"].map((dir) =>
-    join(import.meta.dir, "..", dir),
-  );
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const watchers = roots
-    .filter((dir) => existsSync(dir))
-    .map((dir) =>
-      watch(dir, { recursive: true }, (_event, filename) => {
-        if (!isWatched(filename)) {
-          return;
-        }
-        if (typeof filename === "string" && !accepts(filename)) {
-          return;
-        }
-        if (timer) {
-          clearTimeout(timer);
-        }
-        timer = setTimeout(onChange, 250);
-      }),
-    );
-
-  return () => {
-    if (timer) {
-      clearTimeout(timer);
-    }
-    for (const watcher of watchers) {
-      watcher.close();
-    }
-  };
-}
-
-// rebuildAssetsOnChange rebuilds the served assets whenever a source file changes.
-//
-// The authoring site serves its stylesheet and its five bundles from disk, so a rebuild is what
-// makes an edit visible in the browser. Until v0.5.0 there was nothing to rebuild here: the
-// bundles were hand-written, and editing one was picked up on the next reload.
-//
-// That stopped being true when the bundles became compiled output. The TypeScript sources are the
-// thing an author edits, and the served file is what the browser fetches, so an edit to
-// web/ts/editor.ts left static/js/editor.js stale until the script was run by hand. That is the
-// whole regression, and this is the whole fix.
-//
-// The rebuilds are serialised for the same reason the public site's are: an edit during a build
-// queues one more build rather than starting a second one alongside it.
-function rebuildAssetsOnChange(): () => void {
-  let building = false;
-  let queued = false;
-
-  const rebuild = async () => {
-    if (building) {
-      queued = true;
-      return;
-    }
-    building = true;
-
-    // The stylesheet first: it is what every page has, and a failure there is worth seeing
-    // before the bundles are tried.
-    await buildStylesheet();
-    await run(["bun", "scripts/build_js.ts"]);
-
-    building = false;
-    if (queued) {
-      queued = false;
-      await rebuild();
-    }
-  };
-
-  // Only the asset inputs. A Go file or a template changes what the server serves, and the
-  // server is not restarted here -- that is a separate, pre-existing limitation -- so rebuilding
-  // the assets in response to one would rebuild files that did not change.
-  return watchSources(
-    () => {
-      void rebuild();
-    },
-    (filename) => filename.endsWith(".ts") || filename.endsWith(".css"),
-  );
-}
-
-// rebuildOnChange rebuilds the public site whenever a source file changes.
-//
-// The rebuilds are serialised. An edit during a build queues one more build rather than starting a
-// second one alongside it, because two publishes writing the same directory would race.
-function rebuildOnChange(): () => void {
-  let building = false;
-  let queued = false;
-
-  const rebuild = async () => {
-    if (building) {
-      queued = true;
-      return;
-    }
-    building = true;
-    await buildPublic();
-    building = false;
-    if (queued) {
-      queued = false;
-      await rebuild();
-    }
-  };
-
-  return watchSources(() => {
-    void rebuild();
-  });
-}
-
-// ---------------------------------------------------------------------------------------------
-// Modes
-// ---------------------------------------------------------------------------------------------
-
-function banner(lines: [string, string][]): void {
-  const width = Math.max(...lines.map(([label]) => label.length));
-  console.log("");
-  for (const [label, url] of lines) {
-    console.log(`  ${label.padEnd(width)}   ${url}`);
-  }
-  console.log("");
-}
-
 async function buildStylesheet(): Promise<number> {
   return await run([
     "bunx",
@@ -714,128 +435,321 @@ async function buildStylesheet(): Promise<number> {
   ]);
 }
 
-async function authorMode(): Promise<void> {
-  requireLocalDatabase();
-
-  const css = await buildStylesheet();
-  if (css !== 0) {
-    console.error("the stylesheet did not build; stopping");
-    process.exit(css);
+// The local server previews directory indexes. Use Wrangler for mounted URL and redirect tests.
+async function develop(config: ReturnType<typeof options>) {
+  const author = config.mode !== "public",
+    reader = config.mode !== "author";
+  if (config.db) requireLocalDatabase();
+  // Never send real publication requests or migrate a separate hosted database in development.
+  for (const key of Object.keys(process.env)) {
+    if (
+      /^(CLOUDFLARE_|GITHUB_DISPATCH_TOKEN|MIGRATION_DATABASE_URL|PUBLICATION_DATABASE_URL)/.test(
+        key,
+      ) ||
+      (!config.db && key === "DATABASE_URL")
+    )
+      delete process.env[key];
   }
-
-  const proc = startServer(["go", "run", "./cmd/server"], "author", false);
-  const stopWatching = rebuildAssetsOnChange();
-
-  banner([["authoring site", `http://localhost:${authorPort}`]]);
+  process.env.PUBLIC_BASE_URL = `http://localhost:${publicPort}`;
+  process.env.VERSE_AUTHOR_BASE_URL = `http://localhost:${authorPort}`;
+  mkdirSync(".verse", { recursive: true });
+  const dir = mkdtempSync(".verse/dev-");
+  const root = resolve(dir, "public"),
+    session = join(dir, "session.json");
+  const source = resolve(config.source ?? collection);
+  let edited = false;
+  let backend: Bun.Subprocess | undefined,
+    upstream = 0;
+  let stopping = false;
+  const stop = () => {
+    stopping = true;
+    for (const child of children) child.kill();
+    rmSync(dir, { recursive: true, force: true });
+  };
+  process.once("exit", stop);
+  for (const signal of ["SIGINT", "SIGTERM"] as const)
+    process.once(signal, () => process.exit(0));
+  const stamp = { author: Date.now(), public: Date.now() };
+  const build = async (command: string[]) => {
+    if ((await run(command)) !== 0)
+      throw new Error(`Failed: ${command.join(" ")}`);
+  };
+  async function startAuthor() {
+    const binary = join(dir, "author");
+    await build([
+      "go",
+      "build",
+      "-o",
+      binary,
+      ...(config.db
+        ? ["-ldflags", "-X main.listenHost=127.0.0.1", "./cmd/server"]
+        : ["-tags", "versepreview", "./cmd/preview"]),
+    ]);
+    const reservation = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response(),
+    });
+    const port = reservation.port!;
+    await reservation.stop(true);
+    const child = spawn([binary, ...(config.db ? [] : [session])], {
+      ...process.env,
+      PORT: String(port),
+    });
+    try {
+      for (let i = 0; ; i++) {
+        if (child.exitCode !== null || i === 300)
+          throw new Error("Author server failed to start");
+        try {
+          const response = await fetch(`http://127.0.0.1:${port}/`, {
+            redirect: "manual",
+            signal: AbortSignal.timeout(1000),
+          });
+          await response.body?.cancel();
+          if (response.status < 500) break;
+        } catch {}
+        await Bun.sleep(50);
+      }
+    } catch (error) {
+      child.kill();
+      throw error;
+    }
+    const old = backend;
+    backend = child;
+    upstream = port;
+    old?.kill();
+    void child.exited.then(() => {
+      if (!stopping && backend === child) {
+        console.error("Author server stopped");
+        process.exit(1);
+      }
+    });
+  }
+  async function publish(input: string) {
+    await build([
+      "go",
+      "run",
+      "./cmd/publish",
+      "-out",
+      root,
+      "-base-url",
+      `http://localhost:${publicPort}`,
+      ...(config.db ? [] : ["-from", input]),
+    ]);
+    stamp.public++;
+  }
+  async function rebuild(changes: string[]) {
+    const initial = !changes.length;
+    const changedSource = !config.db && changes.includes(source);
+    if (changedSource && edited)
+      console.warn(
+        "Keeping sample edits. Export them and restart to load the changed collection.",
+      );
+    const reset = !config.db && (initial || (changedSource && !edited));
+    const input = reset ? join(dir, "next.json") : session;
+    if (reset) {
+      const data =
+        config.source === collection
+          ? sample(config.fixture)
+          : readFileSync(source, "utf8");
+      validateFixture(data);
+      writeFileSync(input, data, { mode: 0o600 });
+    }
+    const has = (re: RegExp) =>
+      initial || changes.some((path) => re.test(path));
+    const templates = has(/\.templ$/),
+      js = has(/\.ts$/);
+    if (templates) await build(["templ", "generate"]);
+    if (initial && config.db && author && reader)
+      await build(["go", "run", "./cmd/migrate"]);
+    const css =
+      author &&
+      (initial ||
+        changes.some(
+          (path) =>
+            !path.includes("/templ/public") &&
+            /\.templ$|static\/css\/.*\.css$/.test(path),
+        ));
+    const readerOnly =
+      /\/(activities|home|reading|calendar|public|studio)\.ts$/;
+    const authorJS =
+      initial ||
+      changes.some((path) => path.endsWith(".ts") && !readerOnly.test(path));
+    const readerJS = has(readerOnly) || has(/\/share_card\.ts$/);
+    await Promise.all([
+      js ? build(["bun", "scripts/build_js.ts"]) : undefined,
+      css
+        ? buildStylesheet().then((code) => {
+            if (code) throw new Error("Stylesheet failed");
+          })
+        : undefined,
+    ]);
+    const go = has(/\.(go|templ)$/);
+    const authorCode =
+      go &&
+      (initial ||
+        changes.some(
+          (file) =>
+            /\.(go|templ)$/.test(file) &&
+            !/(internal\/publish\/|templ\/public|cmd\/publish\/)/.test(file),
+        ));
+    const readerCode =
+      go &&
+      (initial ||
+        changes.some(
+          (file) =>
+            /\.(go|templ)$/.test(file) &&
+            !/(internal\/handlers\/|cmd\/(server|preview)\/)/.test(file),
+        ));
+    const refresh =
+      reader &&
+      (reset ||
+        readerCode ||
+        readerJS ||
+        has(/internal\/publish\/assets\//) ||
+        changes.includes(session));
+    if (reset) {
+      if (!initial && refresh) await publish(input);
+      // An edit can finish while the candidate fixture is being validated.
+      if (!edited) renameSync(input, session);
+      else if (reader) queue(session);
+    }
+    await Promise.all([
+      refresh && (!reset || initial) ? publish(session) : undefined,
+      author && authorCode ? startAuthor() : undefined,
+    ]);
+    if (author && (authorCode || authorJS || css || reset || has(/\/static\//)))
+      stamp.author++;
+  }
+  const pending = new Set<string>();
+  let running = false;
+  async function flush() {
+    if (running) return;
+    running = true;
+    while (pending.size) {
+      const changes = [...pending];
+      pending.clear();
+      try {
+        await rebuild(changes);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    running = false;
+  }
+  let timer: ReturnType<typeof setTimeout>;
+  function queue(path: string) {
+    pending.add(path);
+    clearTimeout(timer);
+    timer = setTimeout(() => void flush(), 180);
+  }
+  await rebuild([]);
+  for (const folder of ["templ", "internal", "cmd", "web/ts", "static"])
+    watch(folder, { recursive: true }, (_, name) => {
+      if (
+        !name ||
+        name.endsWith("_templ.go") ||
+        name.endsWith("_test.go") ||
+        !/\.(go|ts|templ|css|svg|png|woff2?)$/.test(name)
+      )
+        return;
+      const path = resolve(folder, name);
+      if (path !== resolve("static/css/output.css")) queue(path);
+    });
+  if (!config.db)
+    watch(dirname(source), (_, name) => {
+      if (name && resolve(dirname(source), name) === source) queue(source);
+    });
+  function serve(surface: keyof typeof stamp, port: number) {
+    Bun.serve({
+      hostname: "127.0.0.1",
+      port,
+      async fetch(request) {
+        const url = new URL(request.url),
+          path = url.pathname;
+        if (!["localhost", "127.0.0.1"].includes(url.hostname))
+          return new Response(null, { status: 403 });
+        if (path === "/__verse/reload.js")
+          return new Response(
+            `{
+    const revision=${stamp[surface]};
+    let dirty=false;
+    document.addEventListener('input',event=>{if(event.target.matches('textarea,#draft-title,#byline'))dirty=true});
+    setInterval(async()=>{
+      if(dirty||document.hidden)return;
+      try{
+        const r=await fetch('/__verse/revision',{cache:'no-store'});
+        if(r.ok && Number(await r.text())!==revision)location.reload();
+      }catch{}
+    },900)
+   }`,
+            {
+              headers: {
+                "Content-Type": "text/javascript",
+                "Cache-Control": "no-store",
+              },
+            },
+          );
+        if (path === "/__verse/revision")
+          return new Response(String(stamp[surface]));
+        let response: Response;
+        if (surface === "public") {
+          const file = resolveRequest(root, path);
+          response = new Response(Bun.file(file ?? join(root, "404.html")), {
+            status: file ? 200 : 404,
+          });
+        } else if (!config.db && path.startsWith("/static/")) {
+          const file = resolveRequest(resolve("static"), path.slice(7));
+          return file
+            ? new Response(Bun.file(file))
+            : new Response(null, { status: 404 });
+        } else {
+          url.hostname = "127.0.0.1";
+          url.port = String(upstream);
+          const editing = request.method === "POST" && path.startsWith("/poem");
+          if (editing) edited = true;
+          response = await fetch(url, {
+            method: request.method,
+            headers: request.headers,
+            body: request.body,
+            redirect: "manual",
+          });
+          if (reader && editing && response.status < 400) queue(session);
+        }
+        if (
+          response.headers.get("content-type")?.includes("text/html") &&
+          !request.headers.has("hx-request")
+        ) {
+          response.headers.set("Cache-Control", "no-store");
+          return new HTMLRewriter()
+            .on("body", {
+              element(el) {
+                el.append('<script src="/__verse/reload.js"></script>', {
+                  html: true,
+                });
+              },
+            })
+            .transform(response);
+        }
+        return response;
+      },
+    });
+    console.log(`  ${surface}  http://localhost:${port}`);
+  }
   console.log(
-    "  it rebuilds the stylesheet and the bundles when they change. ctrl-c to stop.\n",
+    `Verse · ${config.db ? "PostgreSQL" : `session-only samples (${config.source === collection ? config.fixture : source})`}`,
   );
-
-  const stop = () => {
-    stopWatching();
-    proc.kill("SIGTERM");
-    process.exit(0);
-  };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-
-  await new Promise<void>(() => undefined);
+  if (author) serve("author", authorPort);
+  if (reader) serve("public", publicPort);
+  console.log("Watching for changes. Ctrl+C to stop.");
 }
-
-async function publicMode(): Promise<void> {
-  requireLocalDatabase();
-
-  if (!(await buildPublic())) {
-    console.error("the public build failed; stopping");
-    process.exit(1);
-  }
-
-  servePublic(publicRoot, publicPort);
-  const stopWatching = rebuildOnChange();
-
-  banner([["public site", `http://localhost:${publicPort}`]]);
-  console.log("  it rebuilds when a template changes. ctrl-c to stop.\n");
-
-  const stop = () => {
-    stopWatching();
-    process.exit(0);
-  };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-
-  await new Promise<void>(() => undefined);
-}
-
-async function allMode(): Promise<void> {
-  requireLocalDatabase();
-
-  if (!(await buildPublic())) {
-    console.error("the public build failed; stopping");
-    process.exit(1);
-  }
-  servePublic(publicRoot, publicPort);
-
-  const css = await buildStylesheet();
-  if (css !== 0) {
-    console.error("the stylesheet did not build; stopping");
-    process.exit(css);
-  }
-
-  const author = startServer(["go", "run", "./cmd/server"], "author", true);
-  const stopWatching = rebuildOnChange();
-
-  banner([
-    ["authoring site", `http://localhost:${authorPort}`],
-    ["public site", `http://localhost:${publicPort}`],
-  ]);
-  console.log(
-    "  the public site rebuilds when a template changes. ctrl-c to stop.\n",
-  );
-
-  const stop = () => {
-    stopWatching();
-    author.kill("SIGTERM");
-    process.exit(0);
-  };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-
-  await new Promise<void>(() => undefined);
-}
-
-// ---------------------------------------------------------------------------------------------
-
-// The dispatch runs only when this file is the program being run.
-//
-// A module that starts a server when it is imported cannot be imported by a test, and the parts
-// worth testing here -- the environment merge above all -- are the parts a test must be able to
-// reach without starting anything.
 if (import.meta.main) {
-  const mode = process.argv[2] ?? "all";
-
-  // Every working mode gets the same env merge, not just setup. A .env created before
-  // PUBLIC_BASE_URL existed would otherwise never learn the reader's local origin, and Copy Link
-  // would keep reporting that the address is not configured. Existing values are kept by the merge.
-  if (mode === "author" || mode === "public" || mode === "all") {
-    mergeEnv();
-  }
-
-  switch (mode) {
-    case "setup":
-      await setup();
-      break;
-    case "author":
-      await authorMode();
-      break;
-    case "public":
-      await publicMode();
-      break;
-    case "all":
-      await allMode();
-      break;
-    default:
-      console.error(`unknown mode: ${mode}`);
-      console.error("usage: bun scripts/dev.ts [setup|author|public|all]");
-      process.exit(2);
+  try {
+    const config = options(process.argv.slice(2));
+    if (config.mode === "setup") await setup();
+    else await develop(config);
+  } catch (error) {
+    console.error(error);
+    process.exit(1);
   }
 }

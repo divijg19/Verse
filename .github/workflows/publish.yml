@@ -133,7 +133,7 @@ jobs:
 
       - name: Deploy
         if: steps.report.outputs.deploy == 'true'
-        run: bunx wrangler@4.173.1 deploy
+        run: bunx wrangler@4.176.0 deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

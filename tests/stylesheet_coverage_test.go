@@ -103,7 +103,7 @@ func TestThePublicSiteStylesheetCarriesTheSearchBoxStyles(t *testing.T) {
 // one embedded; this test cannot see the embedding, so it checks the weaker property that both
 // exist and that the embedded asset directory holds them.
 func TestThePublicStylesheetIsEmbeddedInTheBuild(t *testing.T) {
-	for _, name := range []string{"public.css", "public.js"} {
+	for _, name := range []string{"public.css", "public.js", "activities.js"} {
 		path := filepath.Join("internal", "publish", "assets", name)
 		if _, err := os.Stat(path); err != nil {
 			if _, err := os.Stat(filepath.Join("..", path)); err != nil {
