@@ -846,7 +846,7 @@ origin; there is no build timestamp, so two builds from the same input are byte-
 
 ### The reader's site, and where its navigation lives
 
-Home opens on a fixed two-line passage. Choose Wordplay, Wander, Write or Play to enter
+Home opens on a fixed two-line passage. Choose Inkling, Wander, Write or Wordplay to enter
 an activity, and use the Home pill to return without leaving the page. The three most recent
 works appear in a single row of cards that scrolls horizontally on narrow screens.
 The header and navigation stay in place while the list or a long poem scrolls.
@@ -1255,9 +1255,9 @@ tsconfig says, so the transpile floor is held by the `lib` setting -- an ES2022 
 type error -- and by the rule that the source stays inside ES2020.
 
 Each page loads the reader script. Home loads a second, content-addressed module on first use
-of Wander, Write or Play. Both scripts are embedded and verified by the publisher.
+of Wander, Write or Wordplay. Both scripts are embedded and verified by the publisher.
 
-- **Wordplay:** change an underlined word or choose Again. Options lets you lock individual
+- **Inkling:** change an underlined word or choose Again. Options lets you lock individual
   words, copy the composition or take it into Write. Without JavaScript the opening lines,
   recent links, portfolio switcher and ordinary navigation still work.
 - **Wander:** opens on the daily poem or this tab's latest selection for the day. Next draws
@@ -1269,9 +1269,9 @@ of Wander, Write or Play. Both scripts are embedded and verified by the publishe
   it is not encrypted or a backup. Export a copy before closing if storage is unavailable.
   Writing stays in the browser. Native sharing sends text to the destination you choose.
   Text export preserves the complete body. Card previews identify excerpts and shortened titles.
-- **Play:** Fragments lets you swap lines by selecting two of them or dragging one onto another.
+- **Wordplay:** Fragments and Missing word. Fragments lets you swap lines by selecting two of them or dragging one onto another.
   Missing word asks which word the author used. Both use published excerpts from `search.json`,
-  fetched only when entering Play or Wander. Daily repeats the day's puzzle; Another changes it
+  fetched only when entering Wordplay or Wander. Daily repeats the day's puzzle; Another changes it
   when there are enough eligible works.
 
 The Aa menu controls appearance, size, typeface and history. Preferences and saved identifiers

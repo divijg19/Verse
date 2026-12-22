@@ -1,264 +1,122 @@
-// web/ts/activities.ts
+// web/ts/activity_tools.ts
 var el = (id) => document.getElementById(id);
 var button = (id) => el(id);
 var field = (id) => el(id);
-function init(tools) {
-  let editor, refreshGame, refreshDiscovery;
-  return {
-    write(verse) {
-      editor ??= writing(tools);
-      editor(verse);
-    },
-    wander(list, today) {
-      refreshDiscovery ??= discovery(list, today, tools);
-      refreshDiscovery();
-    },
-    play(list, today) {
-      refreshGame ??= games(list, today);
-      refreshGame();
-    },
-  };
-}
-function writing({ cardStudio, fullText, copyText }) {
-  const title = field("draft-title"),
-    body = el("draft-body"),
-    byline = field("byline"),
-    persist = field("persist");
-  const key = "verse.reader.draft";
-  const note = el("storage-note");
-  const status = el("activity-status");
-  const draft = () => ({
-    personal: true,
-    title: title.value,
-    body: body.value,
-    byline: byline.value,
-    address: "",
-    published: "",
-  });
-  const hasText = () => !!(body.value || title.value || byline.value);
-  const card = el("draft-card");
-  const show = cardStudio(card);
-  let unavailable = false;
-  let lastStored = null;
-  function warn(message) {
-    unavailable = true;
-    note.textContent = status.textContent = message;
-  }
-  function saved() {
-    note.textContent = persist.checked
-      ? "Saved in this browser."
-      : "Kept in this tab until closed.";
-    if (unavailable) status.textContent = "";
-    unavailable = false;
-  }
-  function write(target) {
-    const raw = hasText()
-      ? JSON.stringify({
-          title: title.value,
-          body: body.value,
-          byline: byline.value,
-        })
-      : null;
-    if (raw === null) target.removeItem(key);
-    else target.setItem(key, raw);
-    return raw;
-  }
-  function count() {
-    el("word-count").textContent =
-      `${body.value.match(/\S+/gu)?.length ?? 0} words`;
-  }
-  function save() {
-    count();
-    const storage = persist.checked ? "localStorage" : "sessionStorage";
-    try {
-      const target = window[storage];
-      if (persist.checked && target.getItem(key) !== lastStored) {
-        persist.checked = false;
-        save();
-        if (!unavailable) {
-          note.textContent = status.textContent =
-            "The saved draft changed in another tab. This copy stays in this tab.";
-        }
-        return;
-      }
-      const raw = write(target);
-      if (persist.checked) lastStored = raw;
-      saved();
-    } catch {
-      warn("Cannot save changes. Export before leaving.");
-    }
-  }
-  persist.checked = false;
-  for (const storage of ["sessionStorage", "localStorage"]) {
-    try {
-      const raw = window[storage].getItem(key);
-      if (raw === null) continue;
-      const data = JSON.parse(raw);
-      if (
-        typeof data.body !== "string" ||
-        typeof data.title !== "string" ||
-        typeof data.byline !== "string"
-      )
-        throw Error();
-      title.value = data.title;
-      body.value = data.body;
-      byline.value = data.byline;
-      persist.checked = storage === "localStorage";
-      if (persist.checked) lastStored = raw;
-      unavailable = false;
-      status.textContent = "";
-      break;
-    } catch {
-      warn("Could not recover a draft. Export before leaving.");
-    }
-  }
-  if (!unavailable) saved();
-  count();
-  body.onfocus = () => body.scrollIntoView({ block: "nearest" });
-  for (const input of [title, body, byline]) input.oninput = save;
-  persist.onchange = () => {
-    const keeping = persist.checked;
-    try {
-      const target = keeping ? localStorage : sessionStorage;
-      const before = target.getItem(key);
-      if (
-        keeping &&
-        before &&
-        !confirm("Replace the draft saved on this device?")
-      ) {
-        persist.checked = false;
-        return;
-      }
-      const raw = write(target);
-      try {
-        if (target.getItem(key) !== raw) throw Error();
-        if (keeping) sessionStorage.removeItem(key);
-        else if (localStorage.getItem(key) === lastStored)
-          localStorage.removeItem(key);
-      } catch (error) {
-        if (target.getItem(key) === raw) {
-          if (before === null) target.removeItem(key);
-          else target.setItem(key, before);
-        }
-        throw error;
-      }
-      lastStored = keeping ? raw : null;
-      saved();
-    } catch {
-      persist.checked = !keeping;
-      warn("Unable to change storage. Check browser settings.");
-    }
-  };
-  button("clear-draft").onclick = () => {
-    if (hasText() && !confirm("Permanently clear your draft?")) return;
-    try {
-      sessionStorage.removeItem(key);
-      if (persist.checked && localStorage.getItem(key) === lastStored) {
-        localStorage.removeItem(key);
-        lastStored = null;
-      }
-      title.value = body.value = byline.value = "";
-      show(null);
-      count();
-      status.textContent = "";
-      unavailable = false;
-      persist.checked = false;
-      note.textContent = "Draft cleared.";
-    } catch {
-      warn("Could not clear browser storage.");
-    }
-  };
-  const focus = button("writing-focus");
-  focus.onclick = () => {
-    const on = el("write").toggleAttribute("data-expanded");
-    focus.textContent = on ? "Done" : "Focus";
-    focus.setAttribute("aria-pressed", String(on));
-    body.focus();
-  };
-  document.addEventListener("keydown", (event) => {
-    if (
-      event.key === "Escape" &&
-      el("write").hasAttribute("data-expanded") &&
-      !document.querySelector(":popover-open") &&
-      card.hidden
-    )
-      focus.click();
-  });
-  const back = button("back-to-draft");
-  back.onclick = () => {
-    show(null);
-    card.hidden = true;
-    el("draft").hidden = false;
-    body.focus();
-  };
-  const native = button("share-draft");
-  native.hidden = typeof navigator.share !== "function";
-  el("draft-export").onclick = async (event) => {
-    const action = event.target;
-    if (!(action instanceof HTMLButtonElement)) return;
-    el("draft-export").hidePopover();
-    const work = draft();
-    const text = fullText(work);
-    if (!work.body.trim() && !work.title.trim()) {
-      status.textContent = "Write something first.";
-      body.focus();
-      return;
-    }
-    const report = (message) => {
-      if (!el("write").hidden && card.hidden && !unavailable)
-        status.textContent = message;
-    };
-    report("");
-    switch (action.id) {
-      case "copy-draft":
-        report(
-          (await copyText(text))
-            ? "Copied."
-            : "Could not copy. Select the text to copy it.",
-        );
-        break;
-      case "download-draft": {
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(
-          new Blob([text], { type: "text/plain;charset=utf-8" }),
-        );
-        link.download = "verse.txt";
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-        break;
-      }
-      case "share-draft":
-        try {
-          await navigator.share({ text });
-        } catch (error) {
-          if (!(error instanceof DOMException && error.name === "AbortError"))
-            report("Sharing unavailable.");
-        }
-        break;
-      case "make-card":
-        el("draft").hidden = true;
-        card.hidden = false;
-        show(work);
-        back.focus();
-        break;
-    }
-  };
-  return (verse) => {
-    if (verse) {
-      if (!card.hidden) back.click();
-      if (body.value && !confirm("Append these lines to your draft?")) return;
-      body.value +=
-        (body.value
-          ? `
 
-`
-          : "") + verse;
-      save();
-      body.focus();
+// web/ts/status.ts
+var node = () => document.getElementById("activity-status");
+function statusFor(name) {
+  const status = node();
+  return status?.dataset.owner === name ? status : null;
+}
+function announce(name, message) {
+  const status = statusFor(name);
+  if (status) status.textContent = message;
+}
+
+// web/ts/discovery.ts
+function discovery(list, today, { saveButton, readIDs }) {
+  let day = today();
+  const box = document.getElementById("discovery");
+  const key = "verse.reader.feature";
+  const n = Math.ceil(list.length / 4);
+  const pools = {
+    any: list,
+    new: list.slice(0, n),
+    old: list.slice(-n),
+    short: [...list].sort((a, b) => a.length - b.length).slice(0, n),
+  };
+  let current = list[day % list.length];
+  try {
+    const savedSelection = sessionStorage.getItem(key);
+    current = list.find((e) => `${day}:${e.id}` === savedSelection) ?? current;
+  } catch {}
+  const save = saveButton(button("keep"), () => current.id);
+  const previous = [];
+  let pool = [];
+  let direction = "any";
+  function show(entry) {
+    current = entry;
+    save();
+    announce("wander", "");
+    box.hidden = false;
+    box.querySelector("h2").textContent = entry.title;
+    box.querySelector(".passage").textContent = entry.excerpt;
+    const date = box.querySelector("time");
+    date.dateTime = entry.published;
+    date.textContent = new Date(entry.published).toLocaleDateString("en-US", {
+      dateStyle: "long",
+      timeZone: "UTC",
+    });
+    document.getElementById("read-selection").href = entry.path;
+    button("previous").disabled = !previous.length;
+    try {
+      sessionStorage.setItem(key, `${day}:${entry.id}`);
+    } catch {}
+  }
+  function draw() {
+    const seen = direction === "unread" ? readIDs() : null;
+    if (seen) pool = pool.filter((e) => !seen.has(e.id));
+    if (!pool.length) {
+      const choices = seen
+        ? list.filter((e) => !seen.has(e.id))
+        : pools[direction];
+      pool = choices.filter((e) => e !== current);
+      if (!pool.length) {
+        announce(
+          "wander",
+          choices.length ? "Only this work matches." : "No unread works.",
+        );
+        return;
+      }
     }
-    if (unavailable) status.textContent = note.textContent;
+    previous.push(current);
+    if (previous.length > 30) previous.shift();
+    const pick = Math.floor(Math.random() * pool.length);
+    const entry = pool[pick];
+    pool[pick] = pool[pool.length - 1];
+    pool.pop();
+    show(entry);
+  }
+  button("next").onclick = draw;
+  button("previous").onclick = () => {
+    const entry = previous.pop();
+    if (entry) {
+      pool = pool.filter((e) => e !== entry);
+      show(entry);
+    }
+  };
+  el("directions").onchange = (event) => {
+    direction = event.target.value;
+    pool = [];
+    draw();
+  };
+  const resetUnread = () => {
+    if (direction === "unread") pool = [];
+  };
+  window.addEventListener("historycleared", resetUnread);
+  window.addEventListener("storage", (event) => {
+    if (!event.key || (event.key === "verse.reader.read" && !event.newValue))
+      resetUnread();
+  });
+  document.getElementById("wander-tools").hidden = false;
+  if (list.length === 1) {
+    button("previous").hidden = button("next").hidden = true;
+    document.querySelector("[popovertarget=directions]").hidden = true;
+  }
+  show(current);
+  return () => {
+    if (day === today()) return;
+    day = today();
+    previous.length = 0;
+    pool = [];
+    direction = "any";
+    el("directions").querySelector('[value="any"]').checked = true;
+    show(list[day % list.length]);
   };
 }
+
+// web/ts/games.ts
 function games(list, today) {
   let day = today();
   const challenge = el("challenge"),
@@ -432,104 +290,266 @@ function games(list, today) {
     if (day !== today()) start(true);
   };
 }
-function discovery(list, today, { saveButton, readIDs }) {
-  let day = today();
-  const status = el("activity-status");
-  const box = document.getElementById("discovery");
-  const key = "verse.reader.feature";
-  const n = Math.ceil(list.length / 4);
-  const pools = {
-    any: list,
-    new: list.slice(0, n),
-    old: list.slice(-n),
-    short: [...list].sort((a, b) => a.length - b.length).slice(0, n),
-  };
-  let current = list[day % list.length];
-  try {
-    const savedSelection = sessionStorage.getItem(key);
-    current = list.find((e) => `${day}:${e.id}` === savedSelection) ?? current;
-  } catch {}
-  const save = saveButton(button("keep"), () => current.id);
-  const previous = [];
-  let pool = [];
-  let direction = "any";
-  function show(entry) {
-    current = entry;
-    save();
-    status.textContent = "";
-    box.hidden = false;
-    box.querySelector("h2").textContent = entry.title;
-    box.querySelector(".passage").textContent = entry.excerpt;
-    const date = box.querySelector("time");
-    date.dateTime = entry.published;
-    date.textContent = new Date(entry.published).toLocaleDateString("en-US", {
-      dateStyle: "long",
-      timeZone: "UTC",
-    });
-    document.getElementById("read-selection").href = entry.path;
-    button("previous").disabled = !previous.length;
-    try {
-      sessionStorage.setItem(key, `${day}:${entry.id}`);
-    } catch {}
+
+// web/ts/draft.ts
+function writing({ cardStudio, fullText, copyText }) {
+  const title = field("draft-title"),
+    body = el("draft-body"),
+    byline = field("byline"),
+    persist = field("persist");
+  const key = "verse.reader.draft";
+  const note = el("storage-note");
+  const draft = () => ({
+    personal: true,
+    title: title.value,
+    body: body.value,
+    byline: byline.value,
+    address: "",
+    published: "",
+  });
+  const hasText = () => !!(body.value || title.value || byline.value);
+  const card = el("draft-card");
+  const show = cardStudio(card);
+  let unavailable = false;
+  let lastStored = null;
+  function warn(message) {
+    unavailable = true;
+    note.textContent = message;
+    announce("write", message);
   }
-  function draw() {
-    const seen = direction === "unread" ? readIDs() : null;
-    if (seen) pool = pool.filter((e) => !seen.has(e.id));
-    if (!pool.length) {
-      const choices = seen
-        ? list.filter((e) => !seen.has(e.id))
-        : pools[direction];
-      pool = choices.filter((e) => e !== current);
-      if (!pool.length) {
-        status.textContent = choices.length
-          ? "Only this work matches."
-          : "No unread works.";
+  function saved() {
+    note.textContent = persist.checked
+      ? "Saved in this browser."
+      : "Kept in this tab until closed.";
+    if (unavailable) announce("write", "");
+    unavailable = false;
+  }
+  function write(target) {
+    const raw = hasText()
+      ? JSON.stringify({
+          title: title.value,
+          body: body.value,
+          byline: byline.value,
+        })
+      : null;
+    if (raw === null) target.removeItem(key);
+    else target.setItem(key, raw);
+    return raw;
+  }
+  function count() {
+    el("word-count").textContent =
+      `${body.value.match(/\S+/gu)?.length ?? 0} words`;
+  }
+  function save() {
+    count();
+    const storage = persist.checked ? "localStorage" : "sessionStorage";
+    try {
+      const target = window[storage];
+      if (persist.checked && target.getItem(key) !== lastStored) {
+        persist.checked = false;
+        save();
+        if (!unavailable) {
+          note.textContent =
+            "The saved draft changed in another tab. This copy stays in this tab.";
+          announce("write", note.textContent);
+        }
         return;
       }
+      const raw = write(target);
+      if (persist.checked) lastStored = raw;
+      saved();
+    } catch {
+      warn("Cannot save changes. Export before leaving.");
     }
-    previous.push(current);
-    if (previous.length > 30) previous.shift();
-    const pick = Math.floor(Math.random() * pool.length);
-    const entry = pool[pick];
-    pool[pick] = pool[pool.length - 1];
-    pool.pop();
-    show(entry);
   }
-  button("next").onclick = draw;
-  button("previous").onclick = () => {
-    const entry = previous.pop();
-    if (entry) {
-      pool = pool.filter((e) => e !== entry);
-      show(entry);
+  persist.checked = false;
+  for (const storage of ["sessionStorage", "localStorage"]) {
+    try {
+      const raw = window[storage].getItem(key);
+      if (raw === null) continue;
+      const data = JSON.parse(raw);
+      if (
+        typeof data.body !== "string" ||
+        typeof data.title !== "string" ||
+        typeof data.byline !== "string"
+      )
+        throw Error();
+      title.value = data.title;
+      body.value = data.body;
+      byline.value = data.byline;
+      persist.checked = storage === "localStorage";
+      if (persist.checked) lastStored = raw;
+      unavailable = false;
+      announce("write", "");
+      break;
+    } catch {
+      warn("Could not recover a draft. Export before leaving.");
+    }
+  }
+  if (!unavailable) saved();
+  count();
+  body.onfocus = () => body.scrollIntoView({ block: "nearest" });
+  for (const input of [title, body, byline]) input.oninput = save;
+  persist.onchange = () => {
+    const keeping = persist.checked;
+    try {
+      const target = keeping ? localStorage : sessionStorage;
+      const before = target.getItem(key);
+      if (
+        keeping &&
+        before &&
+        !confirm("Replace the draft saved on this device?")
+      ) {
+        persist.checked = false;
+        return;
+      }
+      const raw = write(target);
+      try {
+        if (target.getItem(key) !== raw) throw Error();
+        if (keeping) sessionStorage.removeItem(key);
+        else if (localStorage.getItem(key) === lastStored)
+          localStorage.removeItem(key);
+      } catch (error) {
+        if (target.getItem(key) === raw) {
+          if (before === null) target.removeItem(key);
+          else target.setItem(key, before);
+        }
+        throw error;
+      }
+      lastStored = keeping ? raw : null;
+      saved();
+    } catch {
+      persist.checked = !keeping;
+      warn("Unable to change storage. Check browser settings.");
     }
   };
-  el("directions").onchange = (event) => {
-    direction = event.target.value;
-    pool = [];
-    draw();
+  button("clear-draft").onclick = () => {
+    if (hasText() && !confirm("Permanently clear your draft?")) return;
+    try {
+      sessionStorage.removeItem(key);
+      if (persist.checked && localStorage.getItem(key) === lastStored) {
+        localStorage.removeItem(key);
+        lastStored = null;
+      }
+      title.value = body.value = byline.value = "";
+      show(null);
+      count();
+      announce("write", "");
+      unavailable = false;
+      persist.checked = false;
+      note.textContent = "Draft cleared.";
+    } catch {
+      warn("Could not clear browser storage.");
+    }
   };
-  const resetUnread = () => {
-    if (direction === "unread") pool = [];
+  const focus = button("writing-focus");
+  focus.onclick = () => {
+    const on = el("write").toggleAttribute("data-expanded");
+    focus.textContent = on ? "Done" : "Focus";
+    focus.setAttribute("aria-pressed", String(on));
+    body.focus();
   };
-  window.addEventListener("historycleared", resetUnread);
-  window.addEventListener("storage", (event) => {
-    if (!event.key || (event.key === "verse.reader.read" && !event.newValue))
-      resetUnread();
+  document.addEventListener("keydown", (event) => {
+    if (
+      event.key === "Escape" &&
+      el("write").hasAttribute("data-expanded") &&
+      !document.querySelector(":popover-open") &&
+      card.hidden
+    )
+      focus.click();
   });
-  document.getElementById("wander-tools").hidden = false;
-  if (list.length === 1) {
-    button("previous").hidden = button("next").hidden = true;
-    document.querySelector("[popovertarget=directions]").hidden = true;
-  }
-  show(current);
-  return () => {
-    if (day === today()) return;
-    day = today();
-    previous.length = 0;
-    pool = [];
-    direction = "any";
-    el("directions").querySelector('[value="any"]').checked = true;
-    show(list[day % list.length]);
+  const back = button("back-to-draft");
+  back.onclick = () => {
+    show(null);
+    card.hidden = true;
+    el("draft").hidden = false;
+    body.focus();
+  };
+  const native = button("share-draft");
+  native.hidden = typeof navigator.share !== "function";
+  el("draft-export").onclick = async (event) => {
+    const action = event.target;
+    if (!(action instanceof HTMLButtonElement)) return;
+    el("draft-export").hidePopover();
+    const work = draft();
+    const text = fullText(work);
+    if (!work.body.trim() && !work.title.trim()) {
+      announce("write", "Write something first.");
+      body.focus();
+      return;
+    }
+    const report = (message) => {
+      if (!el("write").hidden && card.hidden && !unavailable)
+        announce("write", message);
+    };
+    report("");
+    switch (action.id) {
+      case "copy-draft":
+        report(
+          (await copyText(text))
+            ? "Copied."
+            : "Could not copy. Select the text to copy it.",
+        );
+        break;
+      case "download-draft": {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(
+          new Blob([text], { type: "text/plain;charset=utf-8" }),
+        );
+        link.download = "verse.txt";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        break;
+      }
+      case "share-draft":
+        try {
+          await navigator.share({ text });
+        } catch (error) {
+          if (!(error instanceof DOMException && error.name === "AbortError"))
+            report("Sharing unavailable.");
+        }
+        break;
+      case "make-card":
+        el("draft").hidden = true;
+        card.hidden = false;
+        show(work);
+        back.focus();
+        break;
+    }
+  };
+  return (verse) => {
+    if (verse) {
+      if (!card.hidden) back.click();
+      if (body.value && !confirm("Append these lines to your draft?")) return;
+      body.value +=
+        (body.value
+          ? `
+
+`
+          : "") + verse;
+      save();
+      body.focus();
+    }
+    if (unavailable) announce("write", note.textContent);
+  };
+}
+
+// web/ts/activities.ts
+function init(tools) {
+  let editor, refreshGame, refreshDiscovery;
+  return {
+    write(verse) {
+      editor ??= writing(tools);
+      editor(verse);
+    },
+    wander(list, today) {
+      refreshDiscovery ??= discovery(list, today, tools);
+      refreshDiscovery();
+    },
+    wordplay(list, today) {
+      refreshGame ??= games(list, today);
+      refreshGame();
+    },
   };
 }
 export { init };

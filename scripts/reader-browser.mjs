@@ -103,7 +103,7 @@ async function checkLoading() {
   await page.getByRole("button", { name: "Retry" }).click();
   await page.waitForSelector("#read-selection");
   const first = await page.getAttribute("#read-selection", "href");
-  await page.click("[value=play]+span");
+  await page.click("[value=wordplay]+span");
   await page.waitForSelector("#puzzle button");
   const daily = await page.locator("#puzzle button").allTextContents();
   const tomorrow = new Date();
@@ -112,7 +112,7 @@ async function checkLoading() {
   await page.click("[value=wander]+span");
   await page.waitForSelector("#read-selection");
   assert.notEqual(await page.getAttribute("#read-selection", "href"), first);
-  await page.click("[value=play]+span");
+  await page.click("[value=wordplay]+span");
   await page.waitForSelector("#puzzle button");
   assert.notDeepEqual(
     await page.locator("#puzzle button").allTextContents(),
@@ -223,6 +223,7 @@ try {
     );
   await page.goto(root);
   await visible("#welcome");
+  assert.equal(await page.isVisible("#inkling"), false);
   assert.equal(await page.isVisible("#wordplay"), false);
   assert.equal(await page.locator(".recent a").count(), 3);
   assert.ok(!requests.some((url) => /search\.json|activities\./.test(url)));
@@ -237,7 +238,7 @@ try {
   );
   await menu("portfolio-switcher");
   await key("Escape");
-  await mode("wordplay");
+  await mode("inkling");
   await menu("word-options");
   await click("#locks label:first-child");
   await key("Escape");
@@ -245,7 +246,7 @@ try {
   const verse = await page.textContent(".composition");
   await click("#return-home");
   await visible("#welcome");
-  await mode("wordplay");
+  await mode("inkling");
   assert.equal(await page.textContent(".composition"), verse);
   assert.equal(
     await page.textContent(".composition button:first-child"),
@@ -355,7 +356,7 @@ try {
   );
   await second.close();
   console.log(
-    "Wordplay, draft privacy, recovery, cross-tab clearing, clipboard, UTF-8 text, card sizing and PNG passed",
+    "Inkling, draft privacy, recovery, cross-tab clearing, clipboard, UTF-8 text, card sizing and PNG passed",
   );
   await mode("wander");
   await visible("#read-selection");
@@ -372,7 +373,7 @@ try {
   );
   await click("#keep");
   assert.equal(await page.getAttribute("#keep", "aria-pressed"), "true");
-  await mode("play");
+  await mode("wordplay");
   await visible("#puzzle button:first-child");
   const daily = await page.locator("#puzzle button").allTextContents();
   await click("#new-game");
@@ -417,7 +418,7 @@ try {
         ),
       );
     const baseline = await anchors();
-    for (const name of ["wordplay", "write", "wander", "play"]) {
+    for (const name of ["inkling", "write", "wander", "wordplay"]) {
       await mode(name);
       await visible("#" + name);
       assert.deepEqual(await anchors(), baseline);
@@ -425,7 +426,7 @@ try {
         .locator(".work-card")
         .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
       assert.equal(new Set(cards).size, 1);
-      if (name === "wander" || name === "wordplay") {
+      if (name === "wander" || name === "inkling") {
         const selector = name === "wander" ? "#next" : "#again";
         // Compare layout positions independently of the one-pixel hover lift.
         const top = () => page.locator(selector).evaluate((el) => el.offsetTop);
@@ -496,7 +497,7 @@ try {
   await staticPage.click(".recent a:first-of-type");
   await staticPage.waitForSelector(".poem");
   console.log(
-    "Wander, both games, viewport containment, Saved, calendar and static reading passed",
+    "Wander, Wordplay games, viewport containment, Saved, calendar and static reading passed",
   );
 } finally {
   await browser.close();

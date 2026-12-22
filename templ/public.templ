@@ -167,14 +167,15 @@ templ PublicIndexBody(site PublicSite) {
 		<meta itemprop="slogan" content={ site.Tagline }/>
 		<div class="experiences">
 			<div class="modes" hidden>
-				@segments("mode", "Activities", []string{"wordplay", "wander", "write", "play"}, []string{"Wordplay", "Wander", "Write", "Play"})
+				@segments("mode", "Activities", []string{"inkling", "wander", "write", "wordplay"}, []string{"Inkling", "Wander", "Write", "Wordplay"})
 			</div>
 			<div class="stage" id="welcome">
 				<p class="opening">The light moves on.<br/><em>The page stays open.</em></p>
 			</div>
-			<div class="stage" id="wordplay" hidden>
+			<div class="stage" id="inkling" data-activity="words" hidden>
 				<div class="activity-content">
-					<p class="composition" aria-live="polite" aria-atomic="true">The <button disabled>garden</button> <button disabled>keeps</button><br/>a little of the <button disabled>rain</button>.</p>
+					<p class="composition" aria-live="polite" aria-atomic="true" aria-describedby="inkling-hint">The <button disabled>garden</button> <button disabled>keeps</button><br/>a little of the <button disabled>rain</button>.</p>
+					<p class="inkling-hint" id="inkling-hint">A small poem to reshape.</p>
 				</div>
 				<div class="cluster" id="word-tools" hidden>
 					<button id="again" type="button">Again</button>
@@ -185,7 +186,7 @@ templ PublicIndexBody(site PublicSite) {
 					}
 				</div>
 			</div>
-			<div class="stage" id="wander" hidden>
+			<div class="stage" id="wander" data-activity="wander" hidden>
 				<div class="activity-content" role="region" aria-label="Selected poem" tabindex="0">
 					<div id="discovery" aria-live="polite" aria-atomic="true" hidden><h2></h2><p class="passage"></p><time></time></div>
 				</div>
@@ -197,7 +198,7 @@ templ PublicIndexBody(site PublicSite) {
 					<button id="keep" aria-pressed="false">Save</button><a class="action" id="read-selection">Read ↗</a>
 				</div>
 			</div>
-			<div class="stage" id="write" hidden>
+			<div class="stage" id="write" data-activity="write" hidden>
 				<div id="draft">
 					<input id="draft-title" placeholder="Title, optional" aria-label="Title" autocomplete="off" spellcheck="false" dir="auto"/>
 					<textarea id="draft-body" placeholder="Begin anywhere." aria-label="Your writing" autocomplete="off" spellcheck="false" dir="auto"></textarea>
@@ -219,8 +220,8 @@ templ PublicIndexBody(site PublicSite) {
 					@cardStudio(true)
 				</section>
 			</div>
-			<div class="stage" id="play" hidden>
-				@segments("game", "Play", []string{"fragments", "missing"}, []string{"Fragments", "Missing word"})
+			<div class="stage" id="wordplay" data-activity="games" hidden>
+				@segments("game", "Game", []string{"fragments", "missing"}, []string{"Fragments", "Missing word"})
 				<div class="activity-content" role="region" aria-label="Puzzle" tabindex="0">
 					<p id="challenge"></p>
 					<div id="puzzle"></div>
@@ -287,10 +288,10 @@ templ PublicArchiveBody(site PublicSite) {
 				}
 			</ol>
 			<button type="button" class="share-action archive-more" aria-controls="archive-results" hidden>Show more results</button>
-			<section class="archive-feed" aria-labelledby="feed-heading">
-				<h2 class="eyebrow" id="feed-heading">Follow</h2>
-				<p><a href={ site.Path("/feed.xml") }>RSS feed</a></p>
-			</section>
+		</section>
+		<section class="archive-feed" aria-labelledby="feed-heading">
+			<h2 class="eyebrow" id="feed-heading">Follow</h2>
+			<p><a href={ site.Path("/feed.xml") }>RSS feed</a></p>
 		</section>
 	}
 }

@@ -1,6 +1,7 @@
 import { collection, readIDs, saveButton, type Entry } from "./reading";
 import { copyText } from "./share_card";
 import { cardStudio, fullText } from "./studio";
+import { announce, enterActivity, statusFor } from "./status";
 
 function today() {
   const d = new Date();
@@ -14,7 +15,6 @@ const words = [
 
 export function home(cover: HTMLElement) {
   const get = (id: string) => document.getElementById(id)!;
-  const status = get("activity-status");
   const modes = cover.querySelectorAll<HTMLInputElement>("[name=mode]");
   const saved = document.querySelector<HTMLElement>("[data-saved]");
   const homeNav = document.querySelector<HTMLElement>("[data-home-nav]")!;
@@ -54,7 +54,7 @@ export function home(cover: HTMLElement) {
   async function open(name: string, verse?: string) {
     const token = ++request;
 
-    status.textContent = "";
+    enterActivity(name);
     for (const input of modes) {
       input.checked = input.value === name;
       get(input.value).hidden = true;
@@ -65,35 +65,47 @@ export function home(cover: HTMLElement) {
     homeNav.hidden = !saved && back.hidden;
     if (!welcome.hidden) return;
     const loading = window.setTimeout(() => {
-      if (token === request) status.textContent = "Loading…";
+      if (token === request) announce(name, "Loading…");
     }, 180);
     try {
-      if (name === "wordplay") {
-        get(name).hidden = false;
-        return;
+      const stage = get(name);
+      switch (stage.dataset.activity) {
+        case "words":
+          stage.hidden = false;
+          return;
+        case "write":
+        case "wander":
+        case "games": {
+          const [tools, list] = await Promise.all([
+            load(),
+            stage.dataset.activity === "write"
+              ? Promise.resolve([])
+              : entries(),
+          ]);
+          if (token !== request) return;
+          announce(name, "");
+          stage.hidden = false;
+          if (stage.dataset.activity === "write") tools.write(verse);
+          else if (stage.dataset.activity === "games")
+            tools.wordplay(list, today);
+          else if (list.length) tools.wander(list, today);
+          else announce(name, "Nothing published yet.");
+          return;
+        }
+        default:
+          announce(name, "Unsupported activity.");
       }
-      const [tools, list] = await Promise.all([
-        load(),
-        name === "write" ? Promise.resolve([]) : entries(),
-      ]);
-      if (token !== request) return;
-      status.textContent = "";
-      get(name).hidden = false;
-      if (name === "write") tools.write(verse);
-      else if (name === "play") tools.play(list, today);
-      else if (list.length) tools.wander(list, today);
-      else status.textContent = "Nothing published yet.";
     } catch (error) {
       if (token === request) {
         get(name).hidden = true;
-        status.textContent = "Unavailable right now. ";
+        announce(name, "Unavailable right now. ");
         const retry = document.createElement("button");
         // Browsers may cache a rejected dynamic import for this document.
         const reload = error === moduleFailed;
         retry.textContent = reload ? "Reload page" : "Retry";
         retry.onclick = () =>
           reload ? location.reload() : void open(name, verse);
-        status.append(retry);
+        statusFor(name)?.append(retry);
       }
     } finally {
       clearTimeout(loading);
@@ -135,10 +147,8 @@ export function home(cover: HTMLElement) {
   const close = () => get("word-options").hidePopover();
   get("copy-words").onclick = async () => {
     close();
-    const token = request;
     const copied = await copyText(text());
-    if (token === request)
-      status.textContent = copied ? "Copied." : "Could not copy.";
+    announce("inkling", copied ? "Copied." : "Could not copy.");
   };
   get("send-words").onclick = () => {
     close();

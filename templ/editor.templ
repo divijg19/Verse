@@ -73,6 +73,15 @@ templ EditorContent(ctx context.Context, title string, poemID string, content st
 				margin-bottom: 0.25rem;
 			}
 
+			.verse-editor-view-link {
+				min-width: 0;
+				min-height: 2.25rem;
+				padding: 0.35rem 0.8rem;
+				font-size: 0.72rem;
+				letter-spacing: 0.14em;
+				text-transform: uppercase;
+			}
+
 				.verse-editor-card-body {
 					display: flex;
 					min-width: 0;
@@ -410,7 +419,17 @@ templ EditorContent(ctx context.Context, title string, poemID string, content st
 				<input type="hidden" name="id" value={ poemID }/>
 			}
 			<div class="verse-editor-card">
-				<div class="verse-editor-card-header"></div>
+				<div class="verse-editor-card-header">
+					if poemID != "" {
+						<a
+							href={ "/poem/" + poemID }
+							hx-get={ "/poem/" + poemID }
+							hx-target="#screen"
+							hx-swap="innerHTML"
+							class="verse-button-ghost verse-editor-view-link"
+						>View poem</a>
+					}
+				</div>
 				<div class="verse-editor-card-body">
 					<textarea
 						name="content"
@@ -486,7 +505,7 @@ templ EditorContent(ctx context.Context, title string, poemID string, content st
 								type="submit"
 								class="verse-editor-submit px-4 py-2 bg-purple-600 rounded-md hover:bg-purple-500 transition"
 							>
-								<span class="verse-editor-submit-text">Save</span>
+								<span class="verse-editor-submit-text">Save &amp; close</span>
 								<span class="verse-editor-saving">Saving</span>
 							</button>
 						</div>

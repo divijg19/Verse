@@ -96,6 +96,51 @@ func TestEditorEditViewCarriesPoemIDIntoBothForms(t *testing.T) {
 	)
 }
 
+func TestEditorEditViewOffersViewPoemButCreateViewDoesNot(t *testing.T) {
+	edit := renderComponent(t, views.EditorWithPoem(renderContext(), "poem-123", "A bell in snow"))
+	assertContainsAll(t, edit,
+		`class="verse-editor-card-header"`,
+		`href="/poem/poem-123"`,
+		`hx-get="/poem/poem-123"`,
+		`>View poem</a>`,
+		`>Save &amp; close</span>`,
+	)
+
+	create := renderComponent(t, views.Editor(renderContext()))
+	if strings.Contains(create, `>View poem</a>`) {
+		t.Error("the create view offers a poem that does not exist yet")
+	}
+}
+
+func TestPoemViewScrollsThePoemNotTheScreen(t *testing.T) {
+	body := renderComponent(t, views.PoemViewScreen(renderContext(), views.PoemView{
+		ID:        "poem-123",
+		Title:     "A Bell",
+		Content:   "A Bell\n\nA bell in snow.",
+		CreatedAt: time.Now(),
+	}))
+
+	assertContainsAll(t, body,
+		`<div class="verse-poem-view">`,
+		`#screen:has(.verse-poem-view) .verse-surface-shell {`,
+		`height: 100%;`,
+		`.verse-poem-view-card {`,
+		`overflow: hidden;`,
+		`.verse-poem-view-article {`,
+		`overflow-y: auto;`,
+		`overscroll-behavior: contain;`,
+		`scrollbar-width: thin;`,
+		`::-webkit-scrollbar-thumb`,
+		`class="verse-poem-view-article whitespace-pre-wrap"`,
+	)
+
+	article := strings.Index(body, `class="verse-poem-view-article`)
+	publication := strings.Index(body, `class="verse-poem-view-publication"`)
+	if article < 0 || publication < article {
+		t.Errorf("publication controls must follow the scrolling poem: article=%d publication=%d", article, publication)
+	}
+}
+
 func TestEditorFocusModeKeepsScrollInsideOverlayPanel(t *testing.T) {
 	body := renderComponent(t, views.Editor(renderContext()))
 
@@ -301,10 +346,21 @@ func TestShareUsesCompactModeSurface(t *testing.T) {
 		`>New Private Link</button>`,
 		`data-private-link-list`,
 		`<dialog data-link-manager="public"`,
+		`class="verse-share-dialog-card verse-share-dialog-card--compact"`,
 		`data-public-link-list`,
+		`data-public-view="link"`,
+		`data-public-view="suggestions"`,
+		`data-public-panel="link"`,
+		`data-public-panel="suggestions"`,
 		`data-suggestions-list`,
 		`data-suggestions-status`,
-		`data-manager-close`,
+		`data-dialog-close`,
+		`class="verse-share-modes verse-share-modes--pair"`,
+		`data-copy-menu`,
+		`data-copy-format="markdown"`,
+		`<dialog data-card-export`,
+		`data-card-shape`,
+		`data-card-save`,
 		`.verse-share-dialog::backdrop {`,
 		`.verse-share-dialog[open] {`,
 		`id="share-work-picker"`,

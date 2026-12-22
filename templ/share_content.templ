@@ -44,6 +44,75 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				gap: 0.75rem;
 			}
 
+			/* Copy Text and Card Export share one line at every width. */
+			.verse-share-modes.verse-share-modes--pair {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+			}
+
+			.verse-share-menu-wrap {
+				position: relative;
+				display: flex;
+				min-width: 0;
+			}
+
+			.verse-share-menu-wrap > summary {
+				width: 100%;
+				list-style: none;
+			}
+
+			.verse-share-menu-wrap > summary::-webkit-details-marker {
+				display: none;
+			}
+
+			.verse-share-caret {
+				flex: none;
+				width: 0.42rem;
+				height: 0.42rem;
+				margin-top: -0.18rem;
+				border-right: 1px solid currentColor;
+				border-bottom: 1px solid currentColor;
+				transform: rotate(45deg);
+				transition: transform 150ms ease, margin-top 150ms ease;
+			}
+
+			.verse-share-menu-wrap[open] .verse-share-caret {
+				margin-top: 0.18rem;
+				transform: rotate(225deg);
+			}
+
+			.verse-share-menu {
+				position: absolute;
+				inset-inline: 0;
+				top: calc(100% + 0.4rem);
+				z-index: 20;
+				display: flex;
+				flex-direction: column;
+				gap: 0.15rem;
+				padding: 0.4rem;
+				border: 1px solid rgb(63 63 70);
+				border-radius: 0.75rem;
+				background: rgb(23 23 23);
+				box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+			}
+
+			.verse-share-menu button {
+				padding: 0.55rem 0.65rem;
+				border: 0;
+				border-radius: 0.4rem;
+				background: transparent;
+				color: rgb(212 212 212);
+				font: inherit;
+				font-size: 0.78rem;
+				text-align: left;
+				cursor: pointer;
+			}
+
+			.verse-share-menu button:hover,
+			.verse-share-menu button:focus-visible {
+				background: rgb(38 38 38);
+				color: rgb(245 245 245);
+			}
+
 			/* A group title hugs the buttons below it, the way "Choose a work" hugs its select. */
 			.verse-share-picker + .verse-share-links-title,
 			.verse-share-modes + .verse-share-links-title {
@@ -234,6 +303,107 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				background: rgba(23,23,23,0.97); overflow: hidden;
 			}
 
+			/* The public link is singular, and the card is a preview: neither needs the private
+			   manager's full-screen proportions. */
+			.verse-share-dialog-card--compact {
+				width: min(26rem, calc(100vw - 1.5rem));
+				height: auto;
+				max-height: min(32rem, calc(100dvh - 1.5rem));
+			}
+
+			/* A stable box keeps the tabs and paging controls still as suggestions load. */
+			.verse-share-dialog-card--public {
+				height: min(26rem, calc(100dvh - 1.5rem));
+			}
+
+			.verse-share-views {
+				display: flex;
+				flex: none;
+				gap: 0.25rem;
+				margin: 0.5rem 0;
+				padding: 0.2rem;
+				border: 1px solid rgb(38 38 38);
+				border-radius: 0.55rem;
+			}
+
+			.verse-share-views button {
+				flex: 1;
+				min-height: 2rem;
+				border: 0;
+				border-radius: 0.35rem;
+				background: transparent;
+				color: rgb(163 163 163);
+				font: inherit;
+				font-size: 0.68rem;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				cursor: pointer;
+			}
+
+			.verse-share-views button[aria-selected="true"] {
+				background: rgb(38 38 38);
+				color: rgb(245 245 245);
+			}
+
+			.verse-share-view {
+				display: flex;
+				flex: 1 1 auto;
+				flex-direction: column;
+				min-height: 0;
+			}
+
+			.verse-share-view[hidden] {
+				display: none;
+			}
+
+			.verse-share-view .verse-share-scroll {
+				min-height: 8rem;
+			}
+
+			.verse-card-controls {
+				display: grid;
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: 0.65rem;
+				margin: 0.35rem 0 0.8rem;
+			}
+
+			.verse-card-controls label {
+				display: flex;
+				flex-direction: column;
+				gap: 0.3rem;
+				font-size: 0.6rem;
+				letter-spacing: 0.14em;
+				text-transform: uppercase;
+				color: rgb(115 115 115);
+			}
+
+			.verse-card-preview {
+				display: flex;
+				flex: 1 1 auto;
+				flex-direction: column;
+				gap: 0.4rem;
+				min-height: 0;
+				margin: 0 0 0.6rem;
+				overflow: auto;
+			}
+
+			.verse-card-preview[hidden] {
+				display: none;
+			}
+
+			.verse-card-preview canvas {
+				width: 100%;
+				height: auto;
+				border: 1px solid rgb(38 38 38);
+				border-radius: 0.5rem;
+				background: rgb(10 10 10);
+			}
+
+			.verse-card-preview figcaption {
+				font-size: 0.65rem;
+				color: rgb(115 115 115);
+			}
+
 			.verse-share-dialog-head {
 				display: flex; align-items: center; justify-content: space-between;
 				gap: 1rem; flex: none;
@@ -348,11 +518,20 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				</select>
 			</div>
 			<p class="verse-share-links-title">Copy</p>
-			<div class="verse-share-modes" role="group" aria-label="Copy">
-				<button type="button" data-share-action="text" class="verse-share-mode verse-panel-soft">
-					<p class="font-serif text-[1rem] leading-snug text-neutral-100">Copy Text</p>
-				</button>
-				<button type="button" data-share-action="card" class="verse-share-mode verse-panel-soft">
+			<div class="verse-share-modes verse-share-modes--pair" role="group" aria-label="Copy">
+				<details class="verse-share-menu-wrap" data-copy-menu>
+					<summary class="verse-share-mode verse-panel-soft">
+						<p class="font-serif text-[1rem] leading-snug text-neutral-100">Copy Text</p>
+						<span class="verse-share-caret" aria-hidden="true"></span>
+					</summary>
+					<div class="verse-share-menu" role="group" aria-label="Text format">
+						<button type="button" data-copy-format="plain">Title and poem</button>
+						<button type="button" data-copy-format="poem">Poem only</button>
+						<button type="button" data-copy-format="markdown">Markdown</button>
+						<button type="button" data-copy-format="linked">Poem and link</button>
+					</div>
+				</details>
+				<button type="button" data-card-open aria-haspopup="dialog" class="verse-share-mode verse-panel-soft">
 					<p class="font-serif text-[1rem] leading-snug text-neutral-100">Card Export</p>
 				</button>
 			</div>
@@ -389,19 +568,72 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				</div>
 			</dialog>
 			<dialog data-link-manager="public" class="verse-share-dialog" aria-labelledby="verse-public-manager-title">
-				<div class="verse-share-dialog-card">
+				<div class="verse-share-dialog-card verse-share-dialog-card--compact verse-share-dialog-card--public">
 					@shareDialogHeading("verse-public-manager-title", "Manage Public Link")
-					<div data-public-link-list></div>
-					<div class="verse-share-dialog-actions">
-						<button type="button" class="verse-share-link-copy" data-link-create hidden disabled>Create Public Link</button>
+					<div class="verse-share-views" role="tablist" aria-label="Public link views">
+						<button type="button" role="tab" id="verse-public-link-tab" aria-controls="verse-public-link-view" aria-selected="true" data-public-view="link">Link</button>
+						<button type="button" role="tab" id="verse-public-suggestions-tab" aria-controls="verse-public-suggestions-view" aria-selected="false" tabindex="-1" data-public-view="suggestions">Suggestions</button>
 					</div>
-					<p class="verse-share-dialog-status" role="status" data-manager-status></p>
-					<h3 id="verse-share-suggestions-title" class="verse-share-links-title">Suggestions</h3>
-					<p class="verse-share-dialog-status" role="status" data-suggestions-status></p>
-					<div class="verse-share-scroll verse-share-suggestions" role="region" aria-labelledby="verse-share-suggestions-title" tabindex="0" data-suggestions-list></div>
-					<div class="verse-share-dialog-actions" role="group" aria-label="Suggestion pages">
-						<button type="button" class="verse-share-link-copy" data-suggestions-newer disabled>Newer</button>
-						<button type="button" class="verse-share-link-copy" data-suggestions-older disabled>Older</button>
+					<div class="verse-share-view" id="verse-public-link-view" role="tabpanel" aria-labelledby="verse-public-link-tab" data-public-panel="link">
+						<div data-public-link-list></div>
+						<div class="verse-share-dialog-actions">
+							<button type="button" class="verse-share-link-copy" data-link-create hidden disabled>Create Public Link</button>
+						</div>
+						<p class="verse-share-dialog-status" role="status" data-manager-status></p>
+					</div>
+					<div class="verse-share-view" id="verse-public-suggestions-view" role="tabpanel" aria-labelledby="verse-public-suggestions-tab" data-public-panel="suggestions" hidden>
+						<p class="verse-share-dialog-status" role="status" data-suggestions-status></p>
+						<div class="verse-share-scroll verse-share-suggestions" role="region" aria-label="Suggestions" tabindex="0" data-suggestions-list></div>
+						<div class="verse-share-dialog-actions" role="group" aria-label="Suggestion pages">
+							<button type="button" class="verse-share-link-copy" data-suggestions-newer disabled>Newer</button>
+							<button type="button" class="verse-share-link-copy" data-suggestions-older disabled>Older</button>
+						</div>
+					</div>
+				</div>
+			</dialog>
+			<dialog data-card-export class="verse-share-dialog" aria-labelledby="verse-card-export-title">
+				<div class="verse-share-dialog-card verse-share-dialog-card--compact">
+					@shareDialogHeading("verse-card-export-title", "Export Card")
+					<div class="verse-card-controls">
+						<label>
+							Shape
+							<select data-card-shape class="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-200">
+								<option value="630">Landscape</option>
+								<option value="1200">Square</option>
+								<option value="1500">Portrait</option>
+							</select>
+						</label>
+						<label>
+							Paper
+							<select data-card-paper class="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-200">
+								<option value="ink">Midnight</option>
+								<option value="ivory">Ivory</option>
+								<option value="plum">Mulberry</option>
+							</select>
+						</label>
+						<label>
+							Type
+							<select data-card-type class="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-200">
+								<option value="serif">Serif</option>
+								<option value="sans">Sans</option>
+							</select>
+						</label>
+						<label>
+							Align
+							<select data-card-align class="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-200">
+								<option value="left">Left</option>
+								<option value="center">Center</option>
+							</select>
+						</label>
+					</div>
+					<figure class="verse-card-preview" data-card-preview hidden>
+						<canvas></canvas>
+						<figcaption></figcaption>
+					</figure>
+					<p class="verse-share-dialog-status" role="status" data-card-status></p>
+					<div class="verse-share-dialog-actions">
+						<button type="button" class="verse-share-link-copy" data-card-save disabled>Save PNG</button>
+						<button type="button" class="verse-share-link-copy" data-dialog-close>Close</button>
 					</div>
 				</div>
 			</dialog>
@@ -431,7 +663,7 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 templ shareDialogHeading(id string, title string) {
 	<div class="verse-share-dialog-head">
 		<h2 id={ id } class="verse-share-dialog-title">{ title }</h2>
-		<button type="button" class="verse-share-dialog-close" data-manager-close>Close</button>
+		<button type="button" class="verse-share-dialog-close" data-dialog-close>Close</button>
 	</div>
 	<p class="verse-share-dialog-work" data-manager-work></p>
 }
