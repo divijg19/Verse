@@ -1,0 +1,79 @@
+package templ
+
+import "strings"
+
+// The popover exposes every section without JavaScript. The reader upgrades it
+// to a modal dialog with one visible tab at a time.
+templ publicWelcome(site PublicSite) {
+	<div class="stage" id="welcome">
+		<button class="opening" type="button" popovertarget="about" aria-haspopup="dialog">
+			<span>Welcome to my <em>literary page.</em></span>
+			<span class="welcome-copy">I built Verse to give my poems a home. Read a few, play with words, or write something of your own.</span>
+			<span class="welcome-link">About this project <span aria-hidden="true">↗</span></span>
+		</button>
+		<dialog id="about" popover="auto" aria-labelledby="about-title">
+			<header>
+				<h2 id="about-title">About Verse</h2>
+				<button type="button" popovertarget="about" popovertargetaction="hide" aria-label="Close introduction">×</button>
+			</header>
+			<div role="tablist" aria-label="About this project" hidden>
+				for _, tab := range []struct{ id, label string }{{"overview", "Overview"}, {"experiences", "Experiences"}, {"architecture", "Architecture"}, {"stack", "Stack"}, {"building", "Building Verse"}} {
+					<button type="button" role="tab" id={ "tab-"+tab.id } aria-controls={ "about-"+tab.id }>{ tab.label }</button>
+				}
+			</div>
+			<div class="about-pages">
+				<section id="about-overview">
+					<h3>A place for my writing</h3>
+					<p>Verse is the literary side of my portfolio. I wanted a place where I could work on a poem in private, come back to it over time, and share it when it felt ready.</p>
+					<p>I also wanted to leave a little room here for you. If a line puts you in the mood to write, you can start a draft right here. If you’d rather read, the Archive brings my published work together in one place.</p>
+					if len(site.Links) > 0 {
+						<p>You can find my other portfolios in the Verse menu at the top of the page.</p>
+					}
+				</section>
+				<section id="about-experiences">
+					<h3>Try a few words</h3>
+					<p><strong>Inkling</strong> gives you three words or fragments. Keep the ones that catch your ear, change the rest, or add a word of your own.</p>
+					<p><strong>Wander</strong> picks a poem for you. Follow a new suggestion each day or draw another whenever you like.</p>
+					<p><strong>Write</strong> gives you a private page in your browser. Take your work with you as text or a picture.</p>
+					<p><strong>Wordplay</strong> turns lines from the collection into puzzles. Try putting them back in order or finding a missing word.</p>
+					<div class="cluster" data-try-activities hidden>
+						for _, name := range []string{"Inkling", "Wander", "Write", "Wordplay"} {
+							<button type="button" value={ strings.ToLower(name) }>{ name }</button>
+						}
+					</div>
+				</section>
+				<section id="about-architecture">
+					<h3>From draft to publication</h3>
+					<p>I keep my writing desk separate from the site you’re reading. On the private side I can revise a poem, invite feedback and decide what to publish.</p>
+					<p class="about-flow">Private editor → Published selection → Static pages</p>
+					<p>A publishing tool takes the selected works and builds the reading pages, search index and RSS feed. You can read them even when the editor is offline.</p>
+					<p>Your own writing stays in your browser. By default, draft recovery lasts for the tab’s session. You can opt to keep a draft on your device.</p>
+				</section>
+				<section id="about-stack">
+					<h3>Tools behind the page</h3>
+					<dl>
+						<dt>Go &amp; templ</dt><dd>The authoring server, publishing tool and HTML templates.</dd>
+						<dt>PostgreSQL</dt><dd>My poems, revisions and publication records.</dd>
+						<dt>HTMX &amp; Tailwind CSS</dt><dd>Navigation, forms and styling in my private workspace.</dd>
+						<dt>TypeScript &amp; CSS</dt><dd>Reading preferences, the playground, card exports and the layout you see here.</dd>
+						<dt>Bun &amp; GitHub Actions</dt><dd>Local previews, builds, tests and publishing workflows.</dd>
+						<dt>Render &amp; Cloudflare Workers</dt><dd>Hosting for the authoring application and the static reader, respectively.</dd>
+					</dl>
+				</section>
+				<section id="about-building">
+					<h3>Building Verse</h3>
+					<p>A long poem and a two-line poem need different amounts of space. I made the text scroll independently so you can reach the reading controls from either end of a piece.</p>
+					<p>One of the most enjoyable parts was building a prompt generator. I put together lists of words and fragments by tone, then gave each word a lock. You can keep a surprising combination and try out different endings.</p>
+					<p>I test how the pages behave on small screens, with a keyboard, and when browser storage fails. The publisher also checks links and looks for private material before a build goes out.</p>
+				</section>
+			</div>
+			<div class="about-actions">
+				<a href="https://github.com/divijg19/Verse">View source ↗</a>
+				if len(site.Links) > 0 {
+					<button type="button" data-portfolios hidden>Portfolios</button>
+				}
+				<button type="button" popovertarget="about" popovertargetaction="hide">Close</button>
+			</div>
+		</dialog>
+	</div>
+}

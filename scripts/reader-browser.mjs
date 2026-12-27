@@ -91,7 +91,8 @@ async function checkLoading() {
     times: 1,
   });
   await page.goto(root);
-  await page.click("[value=write]+span");
+  await page.click("[value=inkling]+span");
+  await page.waitForSelector("#inkling .composition");
   await page.getByRole("button", { name: "Reload page" }).click();
   await page.waitForSelector("#welcome");
   await page.route(
@@ -181,7 +182,7 @@ try {
   const click = (s) => page.locator(s).click();
   const mode = (value) => click(`[name=mode][value=${value}]+span`);
   const menu = async (id) => {
-    await click(`[popovertarget=${id}]`);
+    await click(`[popovertarget=${id}]:not([popovertargetaction=hide])`);
     await visible(`#${id}:popover-open`);
     const differences = await page.evaluate((id) => {
       const trigger = document.querySelector(`[popovertarget=${id}]`);
@@ -198,7 +199,7 @@ try {
       };
       return [
         ...document.querySelectorAll(
-          `#${id}[data-menu] :is(a,button,.segments span,#locks label), #${id}:is(#type) .segments span`,
+          `#${id}[data-menu] :is(a,button,.segments span), #${id}:is(#type) .segments span`,
         ),
       ]
         .filter((item) => typography(item) !== typography(trigger))
@@ -238,24 +239,132 @@ try {
   );
   await menu("portfolio-switcher");
   await key("Escape");
-  await mode("inkling");
+  await click(".opening");
+  await visible("#about:modal");
+  assert.equal(
+    await page.getAttribute("#tab-overview", "aria-selected"),
+    "true",
+  );
+  await key("ArrowLeft");
+  await visible("#about-building");
+  await key("Home");
+  await key("ArrowRight");
+  await visible("#about-experiences");
+  await key("Escape");
+  assert.equal(
+    await page.evaluate(() => document.activeElement.className),
+    "opening",
+  );
+  await click(".opening");
+  await visible("#about-overview");
+  await click("[data-portfolios]");
+  await visible("#portfolio-switcher:popover-open");
+  await key("Escape");
+  await click(".opening");
+  await page.mouse.click(1, 1);
+  assert.equal(await page.isVisible("#about"), false);
+  assert.ok(!requests.some((url) => /search\.json|activities\./.test(url)));
+  await click(".opening");
+  await click("#tab-experiences");
+  await click("[data-try-activities] [value=inkling]");
+  await visible("#again");
+  await menu("word-locks");
+  const firstWord = await page.textContent(".composition button:first-child");
+  await key("Tab");
+  await key("Space");
+  assert.ok(
+    await page.isChecked("#locks .word-row:first-child input[type=checkbox]"),
+  );
+  await key("Space");
+  await click("#locks .word-row:first-child label");
+  assert.equal(
+    await page.textContent("#locks .word-row:first-child label span"),
+    firstWord,
+  );
+  await visible("#word-locks:popover-open");
+  await key("Escape");
+  await menu("word-tone");
+  await key("Tab");
+  await key("ArrowDown");
+  await key("Enter");
+  assert.equal(await page.inputValue("[name=tone]:checked"), "Quiet");
+  assert.equal(await page.isVisible("#word-tone"), false);
+  await menu("word-tone");
+  await click("#word-tone [value=Strange]+span");
+  const previous = await page.textContent(".composition");
+  await menu("word-style");
+  await click("#word-style [value=Fragments]+span");
+  await menu("word-locks");
+  await click("#locks .word-row:first-child button[aria-label]");
+  const custom = "अम्बर & <my own>";
+  await page.fill("#locks input[type=text]:visible", custom);
+  await key("Enter");
+  await click("#locks .word-row:nth-child(2) label");
+  await click("#locks .word-row:nth-child(3) label");
+  assert.ok(await page.isDisabled("#again"));
+  assert.ok(await page.isDisabled("[popovertarget=word-tone]"));
+  assert.equal(
+    await page.textContent("[popovertarget=word-locks]"),
+    "Lock · 3",
+  );
+  const fragments = await page.textContent(".composition");
+  assert.equal(fragments.split("\n")[0], custom);
+  await key("Escape");
   await menu("word-options");
-  await click("#locks label:first-child");
+  await click("#copy-words");
+  await page.waitForFunction(
+    () => document.querySelector("#activity-status").textContent === "Copied.",
+  );
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    fragments,
+  );
+  await menu("word-style");
+  await click("#word-style [value=Words]+span");
+  assert.equal(await page.textContent(".composition"), previous);
   await key("Escape");
   await click("#again");
   const verse = await page.textContent(".composition");
+  await menu("word-options");
+  await click("#prompt-back");
+  assert.equal(await page.textContent(".composition"), previous);
+  await menu("word-options");
+  await click("#prompt-forward");
+  await key("Escape");
   await click("#return-home");
   await visible("#welcome");
   await mode("inkling");
   assert.equal(await page.textContent(".composition"), verse);
   assert.equal(
     await page.textContent(".composition button:first-child"),
-    "garden",
+    firstWord,
   );
   await menu("word-options");
   await click("#send-words");
   await visible("#draft-body");
-  assert.match(await page.inputValue("#draft-body"), /^The garden /);
+  assert.equal(await page.inputValue("#draft-body"), verse);
+  for (const append of [false, true]) {
+    await mode("inkling");
+    await menu("word-style");
+    await click("#word-style [value=Fragments]+span");
+    await menu("word-options");
+    assert.equal(await page.textContent(".composition"), fragments);
+    page.once("dialog", (dialog) =>
+      append ? dialog.accept() : dialog.dismiss(),
+    );
+    await click("#send-words");
+    await visible("#draft-body");
+    assert.equal(
+      await page.inputValue("#draft-body"),
+      append ? `${verse}\n\n${fragments}` : verse,
+    );
+  }
+  assert.ok(
+    !requests.some(
+      (url) =>
+        url.includes("/prompt") || decodeURIComponent(url).includes("अम्बर"),
+    ),
+  );
   assert.ok(!requests.some((url) => url.endsWith("/search.json")));
   const privateText = "A visitor’s line\n    👩🏽‍🌾  साँझ\n\n夜 <script> & silence";
   const outgoing = requests.length;
@@ -410,6 +519,18 @@ try {
     [1440, 900],
   ]) {
     await page.setViewportSize({ width, height });
+    await click("#return-home");
+    await click(".opening");
+    await click("#tab-stack");
+    await visible("#about-stack");
+    const bounds = await page.locator("#about").boundingBox();
+    assert.ok(
+      bounds.x >= 0 &&
+        bounds.y >= 0 &&
+        bounds.x + bounds.width <= width + 1 &&
+        bounds.y + bounds.height <= height + 1,
+    );
+    await click("#about .about-actions [popovertargetaction=hide]");
     const anchors = () =>
       page.evaluate(() =>
         [".modes", ".work-grid"].map(
@@ -428,6 +549,16 @@ try {
       assert.equal(new Set(cards).size, 1);
       if (name === "wander" || name === "inkling") {
         const selector = name === "wander" ? "#next" : "#again";
+        await visible(selector);
+        if (name === "inkling") {
+          const tops = await page
+            .locator("#word-tools .cluster>button")
+            .evaluateAll((buttons) =>
+              buttons.map((button) => button.offsetTop),
+            );
+          assert.equal(new Set(tops.slice(0, 3)).size, 1);
+          assert.ok(tops[3] > tops[0] && tops[3] === tops[4]);
+        }
         // Compare layout positions independently of the one-pixel hover lift.
         const top = () => page.locator(selector).evaluate((el) => el.offsetTop);
         const initial = await top();
@@ -494,6 +625,9 @@ try {
   assert.deepEqual(errors, []);
   const staticPage = await browser.newPage({ javaScriptEnabled: false });
   await staticPage.goto(root);
+  await staticPage.click(".opening");
+  await staticPage.waitForSelector("#about-building");
+  await staticPage.keyboard.press("Escape");
   await staticPage.click(".recent a:first-of-type");
   await staticPage.waitForSelector(".poem");
   console.log(

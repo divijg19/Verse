@@ -2,18 +2,14 @@ import { collection, readIDs, saveButton, type Entry } from "./reading";
 import { copyText } from "./share_card";
 import { cardStudio, fullText } from "./studio";
 import { announce, enterActivity, statusFor } from "./status";
+import { introduction } from "./about";
 
 function today() {
   const d = new Date();
   return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
 }
-const words = [
-  ["garden", "river", "window", "morning", "city", "orchard"],
-  ["keeps", "remembers", "borrows", "holds", "shelters", "carries"],
-  ["rain", "light", "summer", "sea", "silence", "night"],
-];
-
 export function home(cover: HTMLElement) {
+  introduction(cover);
   const get = (id: string) => document.getElementById(id)!;
   const modes = cover.querySelectorAll<HTMLInputElement>("[name=mode]");
   const saved = document.querySelector<HTMLElement>("[data-saved]");
@@ -70,9 +66,17 @@ export function home(cover: HTMLElement) {
     try {
       const stage = get(name);
       switch (stage.dataset.activity) {
-        case "words":
+        case "words": {
           stage.hidden = false;
+          const tools = await load();
+          if (token !== request) return;
+          announce(name, "");
+          tools.words(
+            (text) => void open("write", text),
+            (message) => announce(name, message),
+          );
           return;
+        }
         case "write":
         case "wander":
         case "games": {
@@ -97,7 +101,7 @@ export function home(cover: HTMLElement) {
       }
     } catch (error) {
       if (token === request) {
-        get(name).hidden = true;
+        if (name !== "inkling") get(name).hidden = true;
         announce(name, "Unavailable right now. ");
         const retry = document.createElement("button");
         // Browsers may cache a rejected dynamic import for this document.
@@ -112,48 +116,5 @@ export function home(cover: HTMLElement) {
     }
   }
   for (const input of modes) input.onchange = () => void open(input.value);
-  const buttons = [
-    ...cover.querySelectorAll<HTMLButtonElement>(".composition button"),
-  ];
-  buttons.forEach((button, i) => {
-    const label = document.createElement("label");
-    const lock = document.createElement("input");
-    lock.type = "checkbox";
-    const caption = document.createTextNode("");
-    label.append(lock, caption);
-    get("locks").append(label);
-    const pool = words[i]!;
-    button.disabled = false;
-    function update() {
-      button.title = "Change word";
-      caption.data = "Lock " + button.textContent;
-    }
-    button.onclick = () => {
-      const choices = pool.filter((w) => w !== button.textContent);
-      button.textContent = choices[Math.floor(Math.random() * choices.length)]!;
-      update();
-    };
-    update();
-    lock.onchange = () => {
-      button.disabled = lock.checked;
-      (get("again") as HTMLButtonElement).disabled = buttons.every(
-        (b) => b.disabled,
-      );
-    };
-  });
-  get("again").onclick = () => buttons.forEach((b) => b.click());
-  const text = () =>
-    `The ${buttons[0]!.textContent} ${buttons[1]!.textContent}\na little of the ${buttons[2]!.textContent}.`;
-  const close = () => get("word-options").hidePopover();
-  get("copy-words").onclick = async () => {
-    close();
-    const copied = await copyText(text());
-    announce("inkling", copied ? "Copied." : "Could not copy.");
-  };
-  get("send-words").onclick = () => {
-    close();
-    void open("write", text());
-  };
-  get("word-tools").hidden = false;
   cover.querySelector<HTMLElement>(".modes")!.hidden = false;
 }

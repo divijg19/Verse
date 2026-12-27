@@ -1,0 +1,59 @@
+package templ
+
+var promptTones = []string{"Any", "Quiet", "Tender", "Bright", "Playful", "Strange", "Uneasy", "Melancholic"}
+
+templ promptTone() {
+	<label class="prompt-choice">Tone
+		<select id="prompt-tone">
+			for _, tone := range promptTones {
+				<option>{ tone }</option>
+			}
+		</select>
+	</label>
+}
+
+templ wordChoices() {
+	<div id="word-choices">
+		<label class="prompt-choice">Composition
+			<select id="word-style"><option>Words</option><option>Fragments</option></select>
+		</label>
+		@wordLocks(false)
+	</div>
+}
+
+templ wordLocks(public bool) {
+		<div id="locks">
+			for range 3 {
+				<div class="word-row">
+					<label>
+						<input type="checkbox"/>
+						if public {
+							<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+								<rect x="4" y="10" width="16" height="12" rx="3"/>
+								<path d="M7 10V7a5 5 0 0 1 10 0v3"/>
+								<path d="M16 10V6a3.5 3.5 0 0 1 7 0v1"/>
+								<path d="M12 15v2"/>
+							</svg>
+						}
+						<span></span>
+					</label>
+					<button type="button">Edit</button>
+					<input type="text" hidden autocomplete="off" spellcheck="false"/>
+					<button type="button" hidden>Save</button>
+					<button type="button" hidden>Cancel</button>
+				</div>
+			}
+		</div>
+}
+
+templ wordComposition() {
+	<div class="activity-content">
+		<p class="composition" aria-live="polite" aria-atomic="true" aria-describedby="inkling-hint"><button disabled>garden</button> · <button disabled>borrow</button> · <button disabled>thunder</button></p>
+		<p class="inkling-hint" id="inkling-hint">Three words to write from.</p>
+	</div>
+}
+
+templ promptHistory() {
+	<button type="button" id="prompt-back" disabled>Previous</button>
+	<button type="button" id="prompt-forward" disabled>Next</button>
+}

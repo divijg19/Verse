@@ -1,8 +1,61 @@
 package templ
 
+import "github.com/divijg19/Verse/internal/prompts"
+
 templ CaelumContent() {
 	<div class="space-y-4">
 		<style>
+			.verse-caelum-panel [hidden] { display: none !important; }
+			.verse-caelum-panel :is(.prompt-choice, .word-row, .word-row label, .prompt-header) {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 0.5rem;
+				min-width: 0;
+				overflow-wrap: anywhere;
+			}
+			#word-options {
+				margin: auto;
+				padding: 1rem;
+				width: min(22rem, 94vw);
+				max-height: 80dvh;
+				overflow: auto;
+				background: #101010;
+				border: 1px solid #333;
+				border-radius: 1.2rem;
+				color: #eee;
+				color-scheme: dark;
+			}
+			#word-options :is(input,select) {
+				background: #181818;
+				border: 1px solid #383838;
+				border-radius: .6rem;
+				padding: .45rem;
+				min-width: 0;
+				accent-color: #c084fc;
+			}
+			#word-options :is(.word-row,.prompt-choice) { margin-bottom: .65rem; }
+			.verse-caelum-panel button:is([popovertarget],#prompt-back,#prompt-forward),
+			#word-options button {
+				color: #d8b4fe;
+				font-size: .85rem;
+				padding: .45rem;
+				cursor: pointer;
+			}
+			.verse-caelum-panel button:disabled { opacity: .45; cursor: default; }
+			.verse-caelum-panel .composition { white-space: pre-line; }
+			.verse-caelum-panel .composition button {
+				font: inherit;
+				color: inherit;
+				max-width: 100%;
+				overflow-wrap: anywhere;
+				text-decoration: underline;
+				text-underline-offset: .25em;
+				text-decoration-thickness: 1px;
+				cursor: pointer;
+			}
+			.verse-caelum-panel .composition button:disabled { text-decoration: none; opacity: 1; }
+			.verse-caelum-panel .inkling-hint { margin-top: 1rem; font: .85rem system-ui; color: #aaa; }
 			.verse-caelum-panel {
 				min-width: 0;
 				padding: 1rem 1.1rem;
@@ -19,6 +72,7 @@ templ CaelumContent() {
 			}
 
 			.verse-caelum-prompt-output {
+				min-width: 0;
 				font-family: Georgia, Cambria, "Times New Roman", Times, serif;
 				font-size: 1.35rem;
 				line-height: 1.42;
@@ -29,6 +83,7 @@ templ CaelumContent() {
 			.verse-caelum-actions {
 				display: flex;
 				flex-wrap: wrap;
+				align-items: center;
 				gap: 0.75rem;
 				padding-top: 0.85rem;
 			}
@@ -47,18 +102,51 @@ templ CaelumContent() {
 					font-size: 1.16rem;
 				}
 
-				.verse-caelum-actions > * {
+				.verse-caelum-actions > #again {
 					width: 100%;
 				}
+				.verse-caelum-actions > :is(#prompt-editor, #copy-words) {
+					flex: 1 0 auto;
+				}
 			}
+			.verse-caelum-actions .prompt-history {
+				display: flex;
+				justify-content: space-between;
+				gap: .5rem;
+				margin-left: auto;
+			}
+			@media (max-width: 639px) {
+				.verse-caelum-actions .prompt-history { width: 100%; }
+			}
+			#prompt-status:not(:empty) { font-size: .85rem; color: #d8b4fe; }
 		</style>
-		<section class="verse-caelum-panel verse-panel">
-			<p class="verse-eyebrow">Prompt</p>
+		<section class="verse-caelum-panel verse-panel" data-exercises={ prompts.Catalog() }>
+			<div class="prompt-header">
+				<p class="verse-eyebrow">Prompt</p>
+				<button type="button" popovertarget="word-options" hidden>Options ▾</button>
+			</div>
+			<div id="word-options" popover="auto">
+				<label class="prompt-choice">Prompt
+					<select id="prompt-type">
+						for _, kind := range []string{"Surprise me", "Concepts", "Openings", "Observations", "Questions", "Exercises", "Constraints", "Revision", "Word sets"} {
+							<option selected?={ kind == "Concepts" }>{ kind }</option>
+						}
+					</select>
+				</label>
+				@promptTone()
+				@wordChoices()
+				<button id="prompt-reset" type="button">Reset options</button>
+				<button popovertarget="word-options" popovertargetaction="hide" type="button">Done</button>
+			</div>
 			<div class="verse-caelum-prompt mt-4">
-				<div id="prompt" class="verse-caelum-prompt-output italic">Generate a prompt.</div>
+				<div id="prompt" class="verse-caelum-prompt-output italic" aria-live="polite">Generate a prompt.</div>
+				<div id="caelum-words" class="verse-caelum-prompt-output italic" hidden>
+					@wordComposition()
+				</div>
 			</div>
 			<div class="verse-caelum-actions">
 				<button
+					id="again"
 					hx-get="/prompt"
 					hx-target="#prompt"
 					hx-swap="innerHTML"
@@ -67,6 +155,7 @@ templ CaelumContent() {
 					Generate Prompt
 				</button>
 				<button
+					id="prompt-editor"
 					hx-get="/editor"
 					hx-target="#screen"
 					hx-swap="innerHTML"
@@ -74,6 +163,11 @@ templ CaelumContent() {
 				>
 					Open Editor
 				</button>
+				<button id="copy-words" type="button" class="verse-button-secondary" hidden>Copy</button>
+				<div class="prompt-history" hidden>
+					@promptHistory()
+				</div>
+				<span id="prompt-status" role="status"></span>
 			</div>
 		</section>
 	</div>

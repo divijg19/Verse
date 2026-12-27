@@ -558,7 +558,8 @@ async function develop(config: ReturnType<typeof options>) {
     const has = (re: RegExp) =>
       initial || changes.some((path) => re.test(path));
     const templates = has(/\.templ$/),
-      js = has(/\.ts$/);
+      vocabulary = has(/internal\/prompts\/(words|fragments)\.json$/),
+      js = vocabulary || has(/\.ts$/);
     if (templates) await build(["templ", "generate"]);
     if (initial && config.db && author && reader)
       await build(["go", "run", "./cmd/migrate"]);
@@ -571,11 +572,15 @@ async function develop(config: ReturnType<typeof options>) {
             /\.templ$|static\/css\/.*\.css$/.test(path),
         ));
     const readerOnly =
-      /\/(activities|home|reading|calendar|public|studio)\.ts$/;
+      /\/(activities|home|about|reading|calendar|public|studio|archive|share_studio|draft|discovery|games|status)\.ts$/;
     const authorJS =
+      vocabulary ||
       initial ||
       changes.some((path) => path.endsWith(".ts") && !readerOnly.test(path));
-    const readerJS = has(readerOnly) || has(/\/share_card\.ts$/);
+    const readerJS =
+      has(readerOnly) ||
+      vocabulary ||
+      has(/\/(share_card|inkling|prompts|activity_tools)\.ts$/);
     await Promise.all([
       js ? build(["bun", "scripts/build_js.ts"]) : undefined,
       css
@@ -586,13 +591,14 @@ async function develop(config: ReturnType<typeof options>) {
     ]);
     const go = has(/\.(go|templ)$/);
     const authorCode =
-      go &&
-      (initial ||
-        changes.some(
-          (file) =>
-            /\.(go|templ)$/.test(file) &&
-            !/(internal\/publish\/|templ\/public|cmd\/publish\/)/.test(file),
-        ));
+      has(/internal\/prompts\/exercises\.json$/) ||
+      (go &&
+        (initial ||
+          changes.some(
+            (file) =>
+              /\.(go|templ)$/.test(file) &&
+              !/(internal\/publish\/|templ\/public|cmd\/publish\/)/.test(file),
+          )));
     const readerCode =
       go &&
       (initial ||
@@ -650,7 +656,8 @@ async function develop(config: ReturnType<typeof options>) {
         !name ||
         name.endsWith("_templ.go") ||
         name.endsWith("_test.go") ||
-        !/\.(go|ts|templ|css|svg|png|woff2?)$/.test(name)
+        (!/\.(go|ts|templ|css|svg|png|woff2?)$/.test(name) &&
+          !/^prompts\/.*\.json$/.test(name))
       )
         return;
       const path = resolve(folder, name);

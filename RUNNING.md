@@ -846,7 +846,9 @@ origin; there is no build timestamp, so two builds from the same input are byte-
 
 ### The reader's site, and where its navigation lives
 
-Home opens on a fixed two-line passage. Choose Inkling, Wander, Write or Wordplay to enter
+Home opens on a short welcome. Select it to read about Verse, explore how it was built,
+or launch an activity from Experiences. Without JavaScript, the same introduction opens
+as a scrollable popover with all five sections. Choose Inkling, Wander, Write or Wordplay to enter
 an activity, and use the Home pill to return without leaving the page. The three most recent
 works appear in a single row of cards that scrolls horizontally on narrow screens.
 The header and navigation stay in place while the list or a long poem scrolls.
@@ -1255,10 +1257,15 @@ tsconfig says, so the transpile floor is held by the `lib` setting -- an ES2022 
 type error -- and by the rule that the source stays inside ES2020.
 
 Each page loads the reader script. Home loads a second, content-addressed module on first use
-of Wander, Write or Wordplay. Both scripts are embedded and verified by the publisher.
+of Inkling, Wander, Write or Wordplay. Both scripts are embedded and verified by the publisher.
 
-- **Inkling:** change an underlined word or choose Again. Options lets you lock individual
-  words, copy the composition or take it into Write. Without JavaScript the opening lines,
+- **Inkling:** change an underlined word or choose Again to redraw unlocked words. Tone
+  filters the next draw and Composition switches between Words and Fragments. In Lock,
+  select a row to toggle its padlock or Edit to enter your own text. Saving an edit locks it.
+  In Options, Previous and Next revisit draws for each style separately.
+  Reset clears both sets and their history. Custom entries stay in memory for this page;
+  Copy text and Open in Write use the displayed set. Write asks before appending to existing
+  body text and follows the usual draft storage settings. Without JavaScript the welcome,
   recent links, portfolio switcher and ordinary navigation still work.
 - **Wander:** opens on the daily poem or this tab's latest selection for the day. Next draws
   without replacement. Previous keeps up to 30 selections while Home is open.
@@ -1289,12 +1296,23 @@ With Node, `playwright-core` and a Chromium executable available, run:
 
 ```sh
 CHROMIUM=/path/to/chromium node scripts/reader-browser.mjs http://localhost:4000
+CHROMIUM=/path/to/chromium node scripts/caelum-browser.mjs http://localhost:8080
 ```
 
-The last argument can also be a local mounted URL, e.g. `http://127.0.0.1:8814/verse`.
+The reader's last argument can also be a local mounted URL, e.g. `http://127.0.0.1:8814/verse`.
 The check uses fresh browser contexts, real clipboard writes and downloads, and simulated
 storage and network failures. It also checks daily rollover, long Unicode cards, filtering,
 keyboard navigation, menu typography and layout stability across viewport sizes.
+
+The Caelum check exercises author prompts, copying, editor references and Focus Mode.
+For an authenticated local preview, supply `VERSE_AUTHORIZATION` to that check.
+In Caelum, **Generate Prompt** draws a concept by default. **Options** offers other
+types, tone where applicable, and the same Word sets as Inkling. Surprise me excludes
+revision tasks. **Open Editor** carries the current prompt as a collapsible reference.
+Only **Insert at cursor** adds it to the poem. Dismiss removes both editor references.
+History survives navigation within the author shell until reset or a full page load.
+The first save redirects to the newly created work’s URL. That full page load clears
+the reference and history; copy the prompt first if you want to keep it beyond that save.
 
 ### `render.yaml` is the source of truth; the dashboard must mirror it
 

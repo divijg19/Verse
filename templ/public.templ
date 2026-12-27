@@ -169,21 +169,31 @@ templ PublicIndexBody(site PublicSite) {
 			<div class="modes" hidden>
 				@segments("mode", "Activities", []string{"inkling", "wander", "write", "wordplay"}, []string{"Inkling", "Wander", "Write", "Wordplay"})
 			</div>
-			<div class="stage" id="welcome">
-				<p class="opening">The light moves on.<br/><em>The page stays open.</em></p>
-			</div>
+			@publicWelcome(site)
 			<div class="stage" id="inkling" data-activity="words" hidden>
-				<div class="activity-content">
-					<p class="composition" aria-live="polite" aria-atomic="true" aria-describedby="inkling-hint">The <button disabled>garden</button> <button disabled>keeps</button><br/>a little of the <button disabled>rain</button>.</p>
-					<p class="inkling-hint" id="inkling-hint">A small poem to reshape.</p>
-				</div>
-				<div class="cluster" id="word-tools" hidden>
-					<button id="again" type="button">Again</button>
-					@dropdown("word-options", "Options") {
-						<div id="locks"></div>
-						<button id="copy-words" type="button">Copy text</button>
-						<button id="send-words" type="button">Open in Write</button>
-					}
+				@wordComposition()
+				<div id="word-tools" hidden>
+					<div class="cluster">
+						@dropdown("word-tone", "Tone") {
+							@segments("tone", "Tone", promptTones, promptTones)
+						}
+						@dropdown("word-style", "Composition") {
+							@segments("style", "Composition", []string{"Words","Fragments"}, []string{"Words","Fragments"})
+						}
+						@dropdown("word-locks", "Lock") {
+							<p class="eyebrow">Lock</p>
+							@wordLocks(true)
+						}
+					</div>
+					<div class="cluster">
+						<button id="again" type="button">Again</button>
+						@dropdown("word-options", "Options") {
+							@promptHistory()
+							<button id="copy-words" type="button">Copy text</button>
+							<button id="send-words" type="button">Open in Write</button>
+							<button id="prompt-reset" type="button">Reset</button>
+						}
+					</div>
 				</div>
 			</div>
 			<div class="stage" id="wander" data-activity="wander" hidden>

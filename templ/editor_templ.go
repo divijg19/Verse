@@ -107,6 +107,31 @@ func EditorScreen(ctx context.Context, title string, poemID string, content stri
 	})
 }
 
+func promptReference() templ.Component {
+	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
+			return templ_7745c5c3_CtxErr
+		}
+		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+		if !templ_7745c5c3_IsBuffer {
+			defer func() {
+				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err == nil {
+					templ_7745c5c3_Err = templ_7745c5c3_BufErr
+				}
+			}()
+		}
+		ctx = templ.InitializeContext(ctx)
+		ctx = templ.ClearChildren(ctx)
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<details class=\"prompt-reference\" hidden><summary>Prompt</summary><p></p><button type=\"button\">Copy</button> <button type=\"button\">Insert at cursor</button> <button type=\"button\">Dismiss</button> <span role=\"status\"></span></details>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		return nil
+	})
+}
+
 func EditorContent(ctx context.Context, title string, poemID string, content string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -124,20 +149,20 @@ func EditorContent(ctx context.Context, title string, poemID string, content str
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div data-editor-root class=\"not-prose flex h-full min-h-0 flex-col\"><style>\n\t\t\t\t.verse-editor-root-frame {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\theight: 100%;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tflex-direction: column;\n\t\t\t\t\tgap: 1rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-card {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\theight: clamp(calc(22rem - 30px), calc(52vh - 30px), calc(34rem - 30px));\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tflex: none;\n\t\t\t\tflex-direction: column;\n\t\t\t\tborder: 1px solid rgb(38 38 38);\n\t\t\t\tborder-radius: 1.35rem;\n\t\t\t\tbackground:\n\t\t\t\t\tlinear-gradient(180deg, rgba(23, 23, 23, 0.72) 0%, rgba(10, 10, 10, 0.42) 100%);\n\t\t\t\tbox-shadow: inset 0 1px 0 rgba(82, 82, 82, 0.12);\n\t\t\t\tpadding: 1rem;\n\t\t\t}\n\n\t\t\t.verse-editor-card-header {\n\t\t\t\tdisplay: flex;\n\t\t\t\tjustify-content: flex-end;\n\t\t\t\tmargin-bottom: 0.25rem;\n\t\t\t}\n\n\t\t\t.verse-editor-view-link {\n\t\t\t\tmin-width: 0;\n\t\t\t\tmin-height: 2.25rem;\n\t\t\t\tpadding: 0.35rem 0.8rem;\n\t\t\t\tfont-size: 0.72rem;\n\t\t\t\tletter-spacing: 0.14em;\n\t\t\t\ttext-transform: uppercase;\n\t\t\t}\n\n\t\t\t\t.verse-editor-card-body {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tflex: 1;\n\t\t\t\tflex-direction: column;\n\t\t\t\tgap: 1rem;\n\t\t\t}\n\n\t\t\t\t.verse-editor-textarea {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t\theight: 100%;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tresize: none;\n\t\t\t\t\toverflow-wrap: anywhere;\n\t\t\t\t}\n\n\t\t\t.verse-editor-actions {\n\t\t\t\tdisplay: grid;\n\t\t\t\tgrid-template-columns: minmax(0, 1fr) auto auto;\n\t\t\t\talign-items: center;\n\t\t\t\tcolumn-gap: 0.75rem;\n\t\t\t\trow-gap: 0.75rem;\n\t\t\t}\n\n\t\t\t.verse-editor-status {\n\t\t\t\tdisplay: flex;\n\t\t\t\tmin-height: 1.25rem;\n\t\t\t\tmin-width: 0;\n\t\t\t\talign-items: center;\n\t\t\t}\n\n\t\t\t.verse-editor-status-message {\n\t\t\t\toverflow: hidden;\n\t\t\t\ttext-overflow: ellipsis;\n\t\t\t\twhite-space: nowrap;\n\t\t\t}\n\n\t\t\t.verse-editor-submit {\n\t\t\t\tdisplay: inline-flex;\n\t\t\t\tmin-width: 8.5rem;\n\t\t\t\tmin-height: 2.625rem;\n\t\t\t\talign-items: center;\n\t\t\t\tjustify-content: center;\n\t\t\t\tgap: 0.45rem;\n\t\t\t\tpadding: 0.5rem 1rem;\n\t\t\t\tborder: none;\n\t\t\t\tborder-radius: 0.375rem;\n\t\t\t\tfont-size: 1rem;\n\t\t\t\tline-height: 1.2;\n\t\t\t\ttext-align: center;\n\t\t\t}\n\n\t\t\t.verse-editor-saving {\n\t\t\t\tdisplay: none;\n\t\t\t\tfont-size: 0.68rem;\n\t\t\t\tletter-spacing: 0.12em;\n\t\t\t\ttext-transform: uppercase;\n\t\t\t}\n\n\t\t\t.verse-editor-root-frame.htmx-request .verse-editor-saving,\n\t\t\t.verse-editor-overlay-form.htmx-request .verse-editor-saving {\n\t\t\t\tdisplay: inline-flex;\n\t\t\t}\n\n\t\t\t.verse-editor-overlay {\n\t\t\t\tposition: fixed;\n\t\t\t\tinset: 0;\n\t\t\t\tz-index: 130;\n\t\t\t\twidth: 100%;\n\t\t\t\theight: 100%;\n\t\t\t\tmax-width: none;\n\t\t\t\tmax-height: none;\n\t\t\t\tmargin: 0;\n\t\t\t\tpadding: 0;\n\t\t\t\tborder: none;\n\t\t\t\tbackground: transparent;\n\t\t\t\toverflow: hidden;\n\t\t\t}\n\n\t\t\t.verse-editor-overlay::backdrop {\n\t\t\t\tbackground:\n\t\t\t\t\tradial-gradient(circle at top, rgba(168, 85, 247, 0.12) 0%, rgba(10, 10, 10, 0) 34%),\n\t\t\t\t\trgba(10, 10, 10, 0.9);\n\t\t\t\tbackdrop-filter: blur(10px);\n\t\t\t}\n\n\t\t\t.verse-editor-overlay-panel {\n\t\t\t\tposition: relative;\n\t\t\t\tdisplay: flex;\n\t\t\t\theight: 100%;\n\t\t\t\talign-items: stretch;\n\t\t\t\tjustify-content: center;\n\t\t\t\tpadding: 1rem;\n\t\t\t\toverflow: hidden;\n\t\t\t}\n\n\t\t\t.verse-editor-overlay-card {\n\t\t\t\tdisplay: flex;\n\t\t\t\theight: 100%;\n\t\t\t\tmax-height: 100%;\n\t\t\t\twidth: 100%;\n\t\t\t\tmax-width: 76rem;\n\t\t\t\tflex-direction: column;\n\t\t\t\tborder: 1px solid rgb(38 38 38);\n\t\t\t\tborder-radius: 1.75rem;\n\t\t\t\tbackground:\n\t\t\t\t\tlinear-gradient(180deg, rgba(23, 23, 23, 0.96) 0%, rgba(10, 10, 10, 0.98) 100%);\n\t\t\t\tbox-shadow:\n\t\t\t\t\t0 32px 90px rgba(0, 0, 0, 0.5),\n\t\t\t\t\tinset 0 1px 0 rgba(115, 115, 115, 0.08);\n\t\t\t\toverflow: hidden;\n\t\t\t}\n\n\t\t\t\t.verse-editor-fullscreen-button {\n\t\t\t\t\tdisplay: inline-flex;\n\t\t\t\t\talign-items: center;\n\t\t\t\t\tjustify-content: center;\n\t\t\t\t\tmin-width: 8.5rem;\n\t\t\t\t\tmin-height: 2.625rem;\n\t\t\t\t\tmax-width: 100%;\n\t\t\t\t\tpadding: 0.5rem 1rem;\n\t\t\t\t\tborder: 1px solid rgb(64 64 64);\n\t\t\t\t\tborder-radius: 0.375rem;\n\t\t\t\t\tbackground: rgb(38 38 38);\n\t\t\t\t\tcolor: rgb(196 181 253);\n\t\t\t\t\tfont-size: 1rem;\n\t\t\t\t\tline-height: 1.2;\n\t\t\t\t\ttext-align: center;\n\t\t\t\t\twhite-space: normal;\n\t\t\t\t\ttransition: background-color 150ms ease, color 150ms ease;\n\t\t\t\t}\n\n\t\t\t.verse-editor-fullscreen-button:hover {\n\t\t\t\tbackground: rgb(64 64 64);\n\t\t\t\tcolor: rgb(229 229 229);\n\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-header {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\talign-items: center;\n\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tgap: 1rem;\n\t\t\t\t\tpadding: 1.15rem 1.35rem;\n\t\t\t\tborder-bottom: 1px solid rgb(23 23 23);\n\t\t\t\tbackground: linear-gradient(180deg, rgba(23, 23, 23, 0.72) 0%, rgba(10, 10, 10, 0.2) 100%);\n\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-meta {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\tflex-direction: column;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tgap: 0.35rem;\n\t\t\t\t}\n\n\t\t\t.verse-editor-overlay-eyebrow {\n\t\t\t\tfont-size: 0.62rem;\n\t\t\t\tletter-spacing: 0.18em;\n\t\t\t\ttext-transform: uppercase;\n\t\t\t\tcolor: rgb(115 115 115);\n\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-title {\n\t\t\t\t\tfont-family: Georgia, Cambria, \"Times New Roman\", Times, serif;\n\t\t\t\t\tfont-size: 1.15rem;\n\t\t\t\t\tline-height: 1.2;\n\t\t\t\t\tcolor: rgb(229 229 229);\n\t\t\t\t\toverflow-wrap: anywhere;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-form {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tflex: 1;\n\t\t\t\tflex-direction: column;\n\t\t\t\tgap: 1rem;\n\t\t\t\tpadding: 1.35rem;\n\t\t\t\toverflow: hidden;\n\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-well {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tflex: 1;\n\t\t\t\tflex-direction: column;\n\t\t\t\toverflow: hidden;\n\t\t\t\tborder: 1px solid rgb(23 23 23);\n\t\t\t\tborder-radius: 1.35rem;\n\t\t\t\tbackground:\n\t\t\t\t\tlinear-gradient(180deg, rgba(15, 15, 15, 0.95) 0%, rgba(10, 10, 10, 0.98) 100%);\n\t\t\t\tbox-shadow: inset 0 1px 0 rgba(64, 64, 64, 0.14);\n\t\t\t\tpadding: 1rem;\n\t\t\t}\n\n\t\t\t.verse-editor-overlay-textarea {\n\t\t\t\tfont-size: 1.18rem;\n\t\t\t\tline-height: 1.8;\n\t\t\t\tbackground: transparent;\n\t\t\t\tpadding: 0.5rem;\n\t\t\t}\n\n\t\t\t.verse-editor-overlay-actions {\n\t\t\t\tdisplay: grid;\n\t\t\t\tgrid-template-columns: minmax(0, 1fr) auto;\n\t\t\t\talign-items: center;\n\t\t\t\tcolumn-gap: 1rem;\n\t\t\t\trow-gap: 0.75rem;\n\t\t\t\tpadding-top: 0.25rem;\n\t\t\t}\n\n\t\t\t@media (min-width: 768px) {\n\t\t\t\t.verse-editor-card {\n\t\t\t\t\tpadding: 1.15rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-panel {\n\t\t\t\t\tpadding: 2rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-header {\n\t\t\t\t\tpadding: 1.35rem 1.5rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-form {\n\t\t\t\t\tpadding: 1.5rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-well {\n\t\t\t\t\tpadding: 1.25rem;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\t@media (max-width: 1023px) {\n\t\t\t\t.verse-editor-card {\n\t\t\t\t\theight: min(32rem, calc(100svh - 17rem));\n\t\t\t\t\tpadding: 0.85rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-actions {\n\t\t\t\t\tgrid-template-columns: minmax(0, 1fr) auto;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-actions .verse-editor-status {\n\t\t\t\t\tgrid-column: 1 / -1;\n\t\t\t\t\torder: 3;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-actions .verse-editor-fullscreen-button {\n\t\t\t\t\tjustify-self: end;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay {\n\t\t\t\t\tpadding-top: env(safe-area-inset-top);\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-panel {\n\t\t\t\t\talign-items: flex-end;\n\t\t\t\t\tpadding: 0.75rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-card {\n\t\t\t\t\theight: min(100%, 48rem);\n\t\t\t\t\tborder-radius: 1.35rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-header {\n\t\t\t\t\tpadding: 1rem 1rem 0.95rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-form {\n\t\t\t\t\tpadding: 1rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-well {\n\t\t\t\t\tpadding: 0.8rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-textarea {\n\t\t\t\t\tfont-size: 1rem;\n\t\t\t\t\tline-height: 1.7;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-actions {\n\t\t\t\t\tgrid-template-columns: 1fr;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-actions .verse-editor-submit {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\t\t@media (max-width: 639px) {\n\t\t\t\t\t.verse-editor-card {\n\t\t\t\t\t\theight: min(28rem, calc(100svh - 16rem));\n\t\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-actions {\n\t\t\t\t\t\tgrid-template-columns: 1fr;\n\t\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-status-message {\n\t\t\t\t\t\twhite-space: normal;\n\t\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-actions .verse-editor-submit,\n\t\t\t\t\t.verse-editor-actions .verse-editor-fullscreen-button {\n\t\t\t\t\t\twidth: 100%;\n\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-actions .verse-editor-fullscreen-button {\n\t\t\t\t\t\tjustify-content: center;\n\t\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-overlay-header {\n\t\t\t\t\t\tflex-direction: column;\n\t\t\t\t\t\talign-items: stretch;\n\t\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-overlay-header .verse-editor-fullscreen-button {\n\t\t\t\t\t\twidth: 100%;\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t</style><form hx-post=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<div data-editor-root class=\"not-prose flex h-full min-h-0 flex-col\"><style>\n\t\t\t.prompt-reference {\n\t\t\t\tcolor: #d8b4fe;\n\t\t\t\tfont-size: .85rem;\n\t\t\t\tmax-height: min(9rem, 24dvh);\n\t\t\t\toverflow: auto;\n\t\t\t\tflex: none;\n\t\t\t}\n\t\t\t.prompt-reference p { white-space: pre-wrap; overflow-wrap: anywhere; font: italic 1rem/1.5 Georgia, serif; }\n\t\t\t.prompt-reference :is(summary,button) { cursor: pointer; padding: .3rem .6rem .3rem 0; }\n\t\t\t\t.verse-editor-root-frame {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\theight: 100%;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tflex-direction: column;\n\t\t\t\t\tgap: 1rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-card {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\theight: clamp(calc(22rem - 30px), calc(52vh - 30px), calc(34rem - 30px));\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tflex: none;\n\t\t\t\tflex-direction: column;\n\t\t\t\tborder: 1px solid rgb(38 38 38);\n\t\t\t\tborder-radius: 1.35rem;\n\t\t\t\tbackground:\n\t\t\t\t\tlinear-gradient(180deg, rgba(23, 23, 23, 0.72) 0%, rgba(10, 10, 10, 0.42) 100%);\n\t\t\t\tbox-shadow: inset 0 1px 0 rgba(82, 82, 82, 0.12);\n\t\t\t\tpadding: 1rem;\n\t\t\t}\n\n\t\t\t.verse-editor-card-header {\n\t\t\t\tdisplay: flex;\n\t\t\t\tjustify-content: flex-end;\n\t\t\t\tmargin-bottom: 0.25rem;\n\t\t\t}\n\n\t\t\t.verse-editor-view-link {\n\t\t\t\tmin-width: 0;\n\t\t\t\tmin-height: 2.25rem;\n\t\t\t\tpadding: 0.35rem 0.8rem;\n\t\t\t\tfont-size: 0.72rem;\n\t\t\t\tletter-spacing: 0.14em;\n\t\t\t\ttext-transform: uppercase;\n\t\t\t}\n\n\t\t\t\t.verse-editor-card-body {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tflex: 1;\n\t\t\t\tflex-direction: column;\n\t\t\t\tgap: 1rem;\n\t\t\t}\n\n\t\t\t\t.verse-editor-textarea {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t\theight: 100%;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tresize: none;\n\t\t\t\t\toverflow-wrap: anywhere;\n\t\t\t\t}\n\n\t\t\t.verse-editor-actions {\n\t\t\t\tdisplay: grid;\n\t\t\t\tgrid-template-columns: minmax(0, 1fr) auto auto;\n\t\t\t\talign-items: center;\n\t\t\t\tcolumn-gap: 0.75rem;\n\t\t\t\trow-gap: 0.75rem;\n\t\t\t}\n\n\t\t\t.verse-editor-status {\n\t\t\t\tdisplay: flex;\n\t\t\t\tmin-height: 1.25rem;\n\t\t\t\tmin-width: 0;\n\t\t\t\talign-items: center;\n\t\t\t}\n\n\t\t\t.verse-editor-status-message {\n\t\t\t\toverflow: hidden;\n\t\t\t\ttext-overflow: ellipsis;\n\t\t\t\twhite-space: nowrap;\n\t\t\t}\n\n\t\t\t.verse-editor-submit {\n\t\t\t\tdisplay: inline-flex;\n\t\t\t\tmin-width: 8.5rem;\n\t\t\t\tmin-height: 2.625rem;\n\t\t\t\talign-items: center;\n\t\t\t\tjustify-content: center;\n\t\t\t\tgap: 0.45rem;\n\t\t\t\tpadding: 0.5rem 1rem;\n\t\t\t\tborder: none;\n\t\t\t\tborder-radius: 0.375rem;\n\t\t\t\tfont-size: 1rem;\n\t\t\t\tline-height: 1.2;\n\t\t\t\ttext-align: center;\n\t\t\t}\n\n\t\t\t.verse-editor-saving {\n\t\t\t\tdisplay: none;\n\t\t\t\tfont-size: 0.68rem;\n\t\t\t\tletter-spacing: 0.12em;\n\t\t\t\ttext-transform: uppercase;\n\t\t\t}\n\n\t\t\t.verse-editor-root-frame.htmx-request .verse-editor-saving,\n\t\t\t.verse-editor-overlay-form.htmx-request .verse-editor-saving {\n\t\t\t\tdisplay: inline-flex;\n\t\t\t}\n\n\t\t\t.verse-editor-overlay {\n\t\t\t\tposition: fixed;\n\t\t\t\tinset: 0;\n\t\t\t\tz-index: 130;\n\t\t\t\twidth: 100%;\n\t\t\t\theight: 100%;\n\t\t\t\tmax-width: none;\n\t\t\t\tmax-height: none;\n\t\t\t\tmargin: 0;\n\t\t\t\tpadding: 0;\n\t\t\t\tborder: none;\n\t\t\t\tbackground: transparent;\n\t\t\t\toverflow: hidden;\n\t\t\t}\n\n\t\t\t.verse-editor-overlay::backdrop {\n\t\t\t\tbackground:\n\t\t\t\t\tradial-gradient(circle at top, rgba(168, 85, 247, 0.12) 0%, rgba(10, 10, 10, 0) 34%),\n\t\t\t\t\trgba(10, 10, 10, 0.9);\n\t\t\t\tbackdrop-filter: blur(10px);\n\t\t\t}\n\n\t\t\t.verse-editor-overlay-panel {\n\t\t\t\tposition: relative;\n\t\t\t\tdisplay: flex;\n\t\t\t\theight: 100%;\n\t\t\t\talign-items: stretch;\n\t\t\t\tjustify-content: center;\n\t\t\t\tpadding: 1rem;\n\t\t\t\toverflow: hidden;\n\t\t\t}\n\n\t\t\t.verse-editor-overlay-card {\n\t\t\t\tdisplay: flex;\n\t\t\t\theight: 100%;\n\t\t\t\tmax-height: 100%;\n\t\t\t\twidth: 100%;\n\t\t\t\tmax-width: 76rem;\n\t\t\t\tflex-direction: column;\n\t\t\t\tborder: 1px solid rgb(38 38 38);\n\t\t\t\tborder-radius: 1.75rem;\n\t\t\t\tbackground:\n\t\t\t\t\tlinear-gradient(180deg, rgba(23, 23, 23, 0.96) 0%, rgba(10, 10, 10, 0.98) 100%);\n\t\t\t\tbox-shadow:\n\t\t\t\t\t0 32px 90px rgba(0, 0, 0, 0.5),\n\t\t\t\t\tinset 0 1px 0 rgba(115, 115, 115, 0.08);\n\t\t\t\toverflow: hidden;\n\t\t\t}\n\n\t\t\t\t.verse-editor-fullscreen-button {\n\t\t\t\t\tdisplay: inline-flex;\n\t\t\t\t\talign-items: center;\n\t\t\t\t\tjustify-content: center;\n\t\t\t\t\tmin-width: 8.5rem;\n\t\t\t\t\tmin-height: 2.625rem;\n\t\t\t\t\tmax-width: 100%;\n\t\t\t\t\tpadding: 0.5rem 1rem;\n\t\t\t\t\tborder: 1px solid rgb(64 64 64);\n\t\t\t\t\tborder-radius: 0.375rem;\n\t\t\t\t\tbackground: rgb(38 38 38);\n\t\t\t\t\tcolor: rgb(196 181 253);\n\t\t\t\t\tfont-size: 1rem;\n\t\t\t\t\tline-height: 1.2;\n\t\t\t\t\ttext-align: center;\n\t\t\t\t\twhite-space: normal;\n\t\t\t\t\ttransition: background-color 150ms ease, color 150ms ease;\n\t\t\t\t}\n\n\t\t\t.verse-editor-fullscreen-button:hover {\n\t\t\t\tbackground: rgb(64 64 64);\n\t\t\t\tcolor: rgb(229 229 229);\n\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-header {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\talign-items: center;\n\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tgap: 1rem;\n\t\t\t\t\tpadding: 1.15rem 1.35rem;\n\t\t\t\tborder-bottom: 1px solid rgb(23 23 23);\n\t\t\t\tbackground: linear-gradient(180deg, rgba(23, 23, 23, 0.72) 0%, rgba(10, 10, 10, 0.2) 100%);\n\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-meta {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\tflex-direction: column;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tgap: 0.35rem;\n\t\t\t\t}\n\n\t\t\t.verse-editor-overlay-eyebrow {\n\t\t\t\tfont-size: 0.62rem;\n\t\t\t\tletter-spacing: 0.18em;\n\t\t\t\ttext-transform: uppercase;\n\t\t\t\tcolor: rgb(115 115 115);\n\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-title {\n\t\t\t\t\tfont-family: Georgia, Cambria, \"Times New Roman\", Times, serif;\n\t\t\t\t\tfont-size: 1.15rem;\n\t\t\t\t\tline-height: 1.2;\n\t\t\t\t\tcolor: rgb(229 229 229);\n\t\t\t\t\toverflow-wrap: anywhere;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-form {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tflex: 1;\n\t\t\t\tflex-direction: column;\n\t\t\t\tgap: 1rem;\n\t\t\t\tpadding: 1.35rem;\n\t\t\t\toverflow: hidden;\n\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-well {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\tmin-width: 0;\n\t\t\t\t\tmin-height: 0;\n\t\t\t\t\tflex: 1;\n\t\t\t\tflex-direction: column;\n\t\t\t\toverflow: hidden;\n\t\t\t\tborder: 1px solid rgb(23 23 23);\n\t\t\t\tborder-radius: 1.35rem;\n\t\t\t\tbackground:\n\t\t\t\t\tlinear-gradient(180deg, rgba(15, 15, 15, 0.95) 0%, rgba(10, 10, 10, 0.98) 100%);\n\t\t\t\tbox-shadow: inset 0 1px 0 rgba(64, 64, 64, 0.14);\n\t\t\t\tpadding: 1rem;\n\t\t\t}\n\n\t\t\t.verse-editor-overlay-textarea {\n\t\t\t\tfont-size: 1.18rem;\n\t\t\t\tline-height: 1.8;\n\t\t\t\tbackground: transparent;\n\t\t\t\tpadding: 0.5rem;\n\t\t\t}\n\n\t\t\t.verse-editor-overlay-actions {\n\t\t\t\tdisplay: grid;\n\t\t\t\tgrid-template-columns: minmax(0, 1fr) auto;\n\t\t\t\talign-items: center;\n\t\t\t\tcolumn-gap: 1rem;\n\t\t\t\trow-gap: 0.75rem;\n\t\t\t\tpadding-top: 0.25rem;\n\t\t\t}\n\n\t\t\t@media (min-width: 768px) {\n\t\t\t\t.verse-editor-card {\n\t\t\t\t\tpadding: 1.15rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-panel {\n\t\t\t\t\tpadding: 2rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-header {\n\t\t\t\t\tpadding: 1.35rem 1.5rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-form {\n\t\t\t\t\tpadding: 1.5rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-well {\n\t\t\t\t\tpadding: 1.25rem;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\t@media (max-width: 1023px) {\n\t\t\t\t.verse-editor-card {\n\t\t\t\t\theight: min(32rem, calc(100svh - 17rem));\n\t\t\t\t\tpadding: 0.85rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-actions {\n\t\t\t\t\tgrid-template-columns: minmax(0, 1fr) auto;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-actions .verse-editor-status {\n\t\t\t\t\tgrid-column: 1 / -1;\n\t\t\t\t\torder: 3;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-actions .verse-editor-fullscreen-button {\n\t\t\t\t\tjustify-self: end;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay {\n\t\t\t\t\tpadding-top: env(safe-area-inset-top);\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-panel {\n\t\t\t\t\talign-items: flex-end;\n\t\t\t\t\tpadding: 0.75rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-card {\n\t\t\t\t\theight: min(100%, 48rem);\n\t\t\t\t\tborder-radius: 1.35rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-header {\n\t\t\t\t\tpadding: 1rem 1rem 0.95rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-form {\n\t\t\t\t\tpadding: 1rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-well {\n\t\t\t\t\tpadding: 0.8rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-textarea {\n\t\t\t\t\tfont-size: 1rem;\n\t\t\t\t\tline-height: 1.7;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-actions {\n\t\t\t\t\tgrid-template-columns: 1fr;\n\t\t\t\t}\n\n\t\t\t\t.verse-editor-overlay-actions .verse-editor-submit {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\t\t@media (max-width: 639px) {\n\t\t\t\t\t.verse-editor-card {\n\t\t\t\t\t\theight: min(28rem, calc(100svh - 16rem));\n\t\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-actions {\n\t\t\t\t\t\tgrid-template-columns: 1fr;\n\t\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-status-message {\n\t\t\t\t\t\twhite-space: normal;\n\t\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-actions .verse-editor-submit,\n\t\t\t\t\t.verse-editor-actions .verse-editor-fullscreen-button {\n\t\t\t\t\t\twidth: 100%;\n\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-actions .verse-editor-fullscreen-button {\n\t\t\t\t\t\tjustify-content: center;\n\t\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-overlay-header {\n\t\t\t\t\t\tflex-direction: column;\n\t\t\t\t\t\talign-items: stretch;\n\t\t\t\t\t}\n\n\t\t\t\t\t.verse-editor-overlay-header .verse-editor-fullscreen-button {\n\t\t\t\t\t\twidth: 100%;\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t</style><form hx-post=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var6 string
-		templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(editorAction(poemID)).Resolve(ctx)
+		var templ_7745c5c3_Var7 string
+		templ_7745c5c3_Var7, templ_7745c5c3_Err = templruntime.NewAttributeExpression(editorAction(poemID)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 412, Col: 33}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 432, Col: 33}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var7)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" hx-target=\"#result\" hx-swap=\"innerHTML\" class=\"verse-editor-root-frame\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "\" hx-target=\"#result\" hx-swap=\"innerHTML\" class=\"verse-editor-root-frame\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -145,7 +170,7 @@ func EditorContent(ctx context.Context, title string, poemID string, content str
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Var7 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var8 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -157,105 +182,113 @@ func EditorContent(ctx context.Context, title string, poemID string, content str
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<input type=\"hidden\" name=\"id\" value=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var8 string
-			templ_7745c5c3_Var8, templ_7745c5c3_Err = templruntime.NewAttributeExpression(poemID).Resolve(ctx)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 419, Col: 49}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var8)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			return nil
-		})
-		templ_7745c5c3_Err = If(poemID != "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var7), templ_7745c5c3_Buffer)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<div class=\"verse-editor-card\"><div class=\"verse-editor-card-header\">")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		if poemID != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<a href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<input type=\"hidden\" name=\"id\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var9 string
-			templ_7745c5c3_Var9, templ_7745c5c3_Err = templruntime.NewAttributeExpression("/poem/" + poemID).ResolveURL(ctx)
+			templ_7745c5c3_Var9, templ_7745c5c3_Err = templruntime.NewAttributeExpression(poemID).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 425, Col: 31}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 439, Col: 49}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var9)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\" hx-get=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			return nil
+		})
+		templ_7745c5c3_Err = If(poemID != "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<div class=\"verse-editor-card\"><div class=\"verse-editor-card-header\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if poemID != "" {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<a href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var10 string
-			templ_7745c5c3_Var10, templ_7745c5c3_Err = templruntime.NewAttributeExpression("/poem/" + poemID).Resolve(ctx)
+			templ_7745c5c3_Var10, templ_7745c5c3_Err = templruntime.NewAttributeExpression("/poem/" + poemID).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 426, Col: 33}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 445, Col: 31}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var10)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\" hx-target=\"#screen\" hx-swap=\"innerHTML\" class=\"verse-button-ghost verse-editor-view-link\">View poem</a>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\" hx-get=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var11 string
+			templ_7745c5c3_Var11, templ_7745c5c3_Err = templruntime.NewAttributeExpression("/poem/" + poemID).Resolve(ctx)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 446, Col: 33}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var11)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "\" hx-target=\"#screen\" hx-swap=\"innerHTML\" class=\"verse-button-ghost verse-editor-view-link\">View poem</a>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</div><div class=\"verse-editor-card-body\"><textarea name=\"content\" data-editor-base placeholder=\"Write your poem...\" class=\"verse-editor-textarea w-full flex-1 min-h-0 resize-none overflow-y-auto rounded-xl bg-neutral-900 p-4 text-lg leading-relaxed outline-none focus:ring-2 focus:ring-purple-600\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</div><div class=\"verse-editor-card-body\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var11 string
-		templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(content)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 439, Col: 15}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
+		templ_7745c5c3_Err = promptReference().Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</textarea></div></div><div class=\"verse-editor-actions\"><div id=\"result\" role=\"status\" aria-live=\"polite\" class=\"verse-editor-status text-sm text-neutral-400\"><span class=\"verse-editor-status-message\"></span></div><button type=\"submit\" class=\"verse-editor-submit px-4 py-2 bg-purple-600 rounded-md hover:bg-purple-500 transition\"><span class=\"verse-editor-submit-text\">Save</span> <span class=\"verse-editor-saving\">Saving</span></button> <button type=\"button\" aria-label=\"Open full screen editor\" title=\"Open full screen editor\" class=\"verse-editor-fullscreen-button\" data-editor-overlay-open><span>Full screen</span></button></div></form><dialog data-editor-overlay class=\"verse-editor-overlay\"><div class=\"verse-editor-overlay-panel\"><div class=\"verse-editor-overlay-card\"><div class=\"verse-editor-overlay-header\"><div class=\"verse-editor-overlay-meta\"><p class=\"verse-editor-overlay-eyebrow\">Focus Mode</p><p class=\"verse-editor-overlay-title\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<textarea name=\"content\" data-editor-base placeholder=\"Write your poem...\" class=\"verse-editor-textarea w-full flex-1 min-h-0 resize-none overflow-y-auto rounded-xl bg-neutral-900 p-4 text-lg leading-relaxed outline-none focus:ring-2 focus:ring-purple-600\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var12 string
-		templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(title)
+		templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(content)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 470, Col: 52}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 460, Col: 15}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</p></div><button type=\"button\" aria-label=\"Close full screen editor\" title=\"Close full screen editor\" class=\"verse-editor-fullscreen-button\" data-editor-overlay-close>Close</button></div><form hx-post=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</textarea></div></div><div class=\"verse-editor-actions\"><div id=\"result\" role=\"status\" aria-live=\"polite\" class=\"verse-editor-status text-sm text-neutral-400\"><span class=\"verse-editor-status-message\"></span></div><button type=\"submit\" class=\"verse-editor-submit px-4 py-2 bg-purple-600 rounded-md hover:bg-purple-500 transition\"><span class=\"verse-editor-submit-text\">Save</span> <span class=\"verse-editor-saving\">Saving</span></button> <button type=\"button\" aria-label=\"Open full screen editor\" title=\"Open full screen editor\" class=\"verse-editor-fullscreen-button\" data-editor-overlay-open><span>Full screen</span></button></div></form><dialog data-editor-overlay class=\"verse-editor-overlay\"><div class=\"verse-editor-overlay-panel\"><div class=\"verse-editor-overlay-card\"><div class=\"verse-editor-overlay-header\"><div class=\"verse-editor-overlay-meta\"><p class=\"verse-editor-overlay-eyebrow\">Focus Mode</p><p class=\"verse-editor-overlay-title\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var13 string
-		templ_7745c5c3_Var13, templ_7745c5c3_Err = templruntime.NewAttributeExpression(editorAction(poemID)).Resolve(ctx)
+		templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(title)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 483, Col: 36}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 491, Col: 52}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var13)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "\" hx-target=\"#result-fullscreen\" hx-swap=\"innerHTML\" class=\"verse-editor-overlay-form\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</p></div><button type=\"button\" aria-label=\"Close full screen editor\" title=\"Close full screen editor\" class=\"verse-editor-fullscreen-button\" data-editor-overlay-close>Close</button></div><form hx-post=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var14 string
+		templ_7745c5c3_Var14, templ_7745c5c3_Err = templruntime.NewAttributeExpression(editorAction(poemID)).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 504, Col: 36}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var14)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\" hx-target=\"#result-fullscreen\" hx-swap=\"innerHTML\" class=\"verse-editor-overlay-form\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -263,7 +296,7 @@ func EditorContent(ctx context.Context, title string, poemID string, content str
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Var14 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var15 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -275,43 +308,47 @@ func EditorContent(ctx context.Context, title string, poemID string, content str
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<input type=\"hidden\" name=\"id\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<input type=\"hidden\" name=\"id\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var15 string
-			templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(poemID).Resolve(ctx)
+			var templ_7745c5c3_Var16 string
+			templ_7745c5c3_Var16, templ_7745c5c3_Err = templruntime.NewAttributeExpression(poemID).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 490, Col: 52}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 511, Col: 52}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var16)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = If(poemID != "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var14), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = If(poemID != "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var15), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<div class=\"verse-editor-overlay-well\"><textarea name=\"content\" data-editor-overlay-textarea placeholder=\"Write your poem...\" class=\"verse-editor-textarea verse-editor-overlay-textarea w-full flex-1 min-h-0 overflow-y-auto rounded-xl outline-none focus:ring-2 focus:ring-purple-600\">")
+		templ_7745c5c3_Err = promptReference().Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var16 string
-		templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(content)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 498, Col: 17}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<div class=\"verse-editor-overlay-well\"><textarea name=\"content\" data-editor-overlay-textarea placeholder=\"Write your poem...\" class=\"verse-editor-textarea verse-editor-overlay-textarea w-full flex-1 min-h-0 overflow-y-auto rounded-xl outline-none focus:ring-2 focus:ring-purple-600\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</textarea></div><div class=\"verse-editor-overlay-actions\"><div id=\"result-fullscreen\" role=\"status\" aria-live=\"polite\" class=\"verse-editor-status text-sm text-neutral-400\"><span class=\"verse-editor-status-message\"></span></div><button type=\"submit\" class=\"verse-editor-submit px-4 py-2 bg-purple-600 rounded-md hover:bg-purple-500 transition\"><span class=\"verse-editor-submit-text\">Save &amp; close</span> <span class=\"verse-editor-saving\">Saving</span></button></div></form></div></div></dialog><script src=\"/static/js/editor.js\"></script></div>")
+		var templ_7745c5c3_Var17 string
+		templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(content)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 520, Col: 17}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</textarea></div><div class=\"verse-editor-overlay-actions\"><div id=\"result-fullscreen\" role=\"status\" aria-live=\"polite\" class=\"verse-editor-status text-sm text-neutral-400\"><span class=\"verse-editor-status-message\"></span></div><button type=\"submit\" class=\"verse-editor-submit px-4 py-2 bg-purple-600 rounded-md hover:bg-purple-500 transition\"><span class=\"verse-editor-submit-text\">Save &amp; close</span> <span class=\"verse-editor-saving\">Saving</span></button></div></form></div></div></dialog><script src=\"/static/js/editor.js\"></script></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
