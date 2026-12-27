@@ -14,7 +14,7 @@ no algorithmic interference.
   itself undoable.
 - A recycle bin for soft-deleted work, which can always be brought back.
 - Streak tracking in UTC days and a monthly activity heatmap.
-- `Caelum`, a prompt engine made of ten static, non-imperative prompts — no model, no network.
+- `Caelum`, a curated collection of writing ideas, openings, exercises and revision prompts. Its interactive word sets share a vocabulary with the reader’s Inkling. Draws run locally without a model or external service.
 - Lossless JSON export of the whole library, plus a Markdown rendering for reading.
 - Optional sharing: publish a work to a separate static reader's site, mint a private link for one
   person to suggest changes, or mint a public link that records every submission for review.

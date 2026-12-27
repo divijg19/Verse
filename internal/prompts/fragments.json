@@ -1,0 +1,317 @@
+{
+  "Quiet": {
+    "image": [
+      "steam on a mirror",
+      "a sleeper’s breathing",
+      "the click of knitting needles",
+      "the underside of a leaf",
+      "a cup left to cool",
+      "water settling in a glass",
+      "an empty reading room",
+      "the weight of a coin",
+      "a folded map",
+      "one light upstairs"
+    ],
+    "setting": [
+      "before the bakery opens",
+      "a train between stations",
+      "after the last customer",
+      "the middle of a long walk",
+      "a Sunday without plans",
+      "a path through tall grass",
+      "a lull in the traffic",
+      "a window facing north",
+      "the hour of watering plants",
+      "low tide"
+    ],
+    "situation": [
+      "someone sharpening a pencil",
+      "a deliberate pause",
+      "two strangers reading",
+      "the habit of listening",
+      "a shared bench",
+      "a nearly finished puzzle",
+      "a small repair",
+      "a question kept for later",
+      "an unhurried decision",
+      "the sound of pages turning"
+    ],
+    "detail": [
+      "a sparrow in the eaves",
+      "a pebble underfoot",
+      "a coat drying slowly",
+      "a margin left wide",
+      "the hum of a freezer"
+    ]
+  },
+  "Tender": {
+    "image": [
+      "a cup with two handles",
+      "a missing button",
+      "familiar handwriting",
+      "half a ripe pear",
+      "a borrowed bicycle",
+      "the softer side of a blanket",
+      "a lunch wrapped in paper",
+      "a warm patch on the bed",
+      "the smell of cardamom",
+      "a mitten on a string"
+    ],
+    "setting": [
+      "in the back of a taxi",
+      "the night before school",
+      "at the kitchen sink",
+      "a crowded family table",
+      "the first day back",
+      "a walk home together",
+      "a doorway in winter",
+      "the end of a visit",
+      "an extra place at dinner",
+      "before the baby wakes"
+    ],
+    "situation": [
+      "an apology practised aloud",
+      "a hand held out",
+      "a name said correctly",
+      "someone saving a seat",
+      "the privilege of teasing",
+      "an inherited gesture",
+      "a child explaining rain",
+      "learning a new alphabet",
+      "a recipe passed by phone",
+      "a small act of courage"
+    ],
+    "detail": [
+      "an old joke between friends",
+      "a father learning to sew",
+      "careful footsteps",
+      "two spoons in one bowl",
+      "a song without words"
+    ]
+  },
+  "Bright": {
+    "image": [
+      "sun on a steel roof",
+      "the smell of oranges",
+      "a kite above the flats",
+      "a wet dog shaking",
+      "a clean white wall",
+      "the sharp edge of a lime",
+      "a bucket full of cherries",
+      "a new pair of shoes",
+      "a yellow front door",
+      "a burst of brass"
+    ],
+    "setting": [
+      "an open-air swimming pool",
+      "halfway up a hill",
+      "the first warm evening",
+      "a roof above the festival",
+      "the day after exams",
+      "the last mile downhill",
+      "a street full of flags",
+      "the hour the ferry arrives",
+      "after a summer shower",
+      "the first train out"
+    ],
+    "situation": [
+      "an unexpected invitation",
+      "an answer shouted back",
+      "good news travelling fast",
+      "a sudden appetite",
+      "a child on stilts",
+      "a song everyone knows",
+      "a stranger joining in",
+      "permission to begin",
+      "a band tuning up",
+      "a race to the water"
+    ],
+    "detail": [
+      "a lucky guess",
+      "a window flung open",
+      "fresh paint on a boat",
+      "a dance in a work uniform",
+      "a key of your own"
+    ]
+  },
+  "Playful": {
+    "image": [
+      "a pudding with a passport",
+      "an enormous teaspoon",
+      "two left boots",
+      "a solemn duck",
+      "a hat full of peas",
+      "an ambitious houseplant",
+      "a squeaky throne",
+      "a handwritten trophy",
+      "a suitcase of socks",
+      "an edible compass"
+    ],
+    "setting": [
+      "five minutes before dinner",
+      "a wedding on roller skates",
+      "an underground picnic",
+      "a parade of one",
+      "the wrong birthday party",
+      "a museum of bad ideas",
+      "a race in slow motion",
+      "an unscheduled holiday",
+      "the queue for a miracle",
+      "a very small revolution"
+    ],
+    "situation": [
+      "an argument about jam",
+      "a bargain with a goat",
+      "a promise made in jest",
+      "a professional daydreamer",
+      "a badly timed hiccup",
+      "a conspiracy of aunts",
+      "a reluctant magician",
+      "a mayor in disguise",
+      "a joke told backwards",
+      "a lesson in whistling"
+    ],
+    "detail": [
+      "a wildly inaccurate portrait",
+      "a ridiculous inheritance",
+      "a competition for snails",
+      "a villain on holiday",
+      "a very polite ghost"
+    ]
+  },
+  "Strange": {
+    "image": [
+      "a staircase made of salt",
+      "a key that grows teeth",
+      "a moth the size of a coat",
+      "a glass orchard",
+      "a borrowed shadow",
+      "an inside-out glove",
+      "a telephone full of sand",
+      "a clock with roots",
+      "the taste of blue",
+      "a box of unfinished names"
+    ],
+    "setting": [
+      "an island under the stairs",
+      "the thirteenth floor",
+      "a town without corners",
+      "a train travelling backwards",
+      "the shore of a second sea",
+      "a winter lasting one hour",
+      "a sky below the pavement",
+      "a room inside a word",
+      "the far side of sleep",
+      "a library beneath a lake"
+    ],
+    "situation": [
+      "a letter from next year",
+      "a dream shared by strangers",
+      "a voice without a mouth",
+      "a conversation with gravity",
+      "a visitor made of weather",
+      "an echo arriving early",
+      "a missing reflection",
+      "a secret taught to birds",
+      "a name changing shape",
+      "a door remembering touch"
+    ],
+    "detail": [
+      "an extra season",
+      "a map of a sound",
+      "the smell of lightning",
+      "a tide of feathers",
+      "a shadow facing east"
+    ]
+  },
+  "Uneasy": {
+    "image": [
+      "wet footprints",
+      "a snapped thread",
+      "a receipt for two",
+      "a camera pointed inward",
+      "a humming wire",
+      "a stain that spreads",
+      "a chair against a door",
+      "a glove on the stairs",
+      "an unmarked van",
+      "a loose floorboard"
+    ],
+    "setting": [
+      "the last bus of the night",
+      "an unfamiliar shortcut",
+      "a corridor without windows",
+      "a checkpoint at dawn",
+      "an unplanned stop",
+      "the edge of a quarry",
+      "outside a locked office",
+      "a minute before the verdict",
+      "a basement during rain",
+      "a lift between floors"
+    ],
+    "situation": [
+      "someone humming upstairs",
+      "a name crossed out",
+      "an unanswered knock",
+      "an order given twice",
+      "a stranger with a spare key",
+      "a rehearsed explanation",
+      "an accidental witness",
+      "a question about loyalty",
+      "a smile held too long",
+      "an impatient silence"
+    ],
+    "detail": [
+      "a delayed warning",
+      "the smell of hot metal",
+      "a familiar wrong number",
+      "a promise under pressure",
+      "a sudden change of plans"
+    ]
+  },
+  "Melancholic": {
+    "image": [
+      "an unopened invitation",
+      "a rusted swing",
+      "a suitcase still packed",
+      "a coat with empty pockets",
+      "a book with a dedication",
+      "a ring of pale skin",
+      "a washed-out photograph",
+      "a ticket for yesterday",
+      "the last of the tea",
+      "a cracked violin case"
+    ],
+    "setting": [
+      "the last day of summer",
+      "a station after departure",
+      "a cinema closing down",
+      "the empty side of a street",
+      "the week after a move",
+      "a garden gone to seed",
+      "an old address",
+      "a harbour in December",
+      "after the guests have gone",
+      "the final night shift"
+    ],
+    "situation": [
+      "an accent almost forgotten",
+      "a tune missing its ending",
+      "a farewell by mistake",
+      "a birthday marked alone",
+      "a debt of gratitude",
+      "a friendship kept on paper",
+      "a custom falling away",
+      "a conversation cut short",
+      "a promise outlived",
+      "a word no longer used"
+    ],
+    "detail": [
+      "a slow leak",
+      "a favourite shop boarded up",
+      "a house stripped of paint",
+      "a call made out of habit",
+      "a faded line on the wall"
+    ]
+  }
+}

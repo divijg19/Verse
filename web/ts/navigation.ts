@@ -1,5 +1,8 @@
 import { closestElement } from "./dom";
+import { initCaelum } from "./caelum";
 import { lockBodyScroll, unlockBodyScroll } from "./scroll_lock";
+
+initCaelum();
 
 // The navigation.
 //

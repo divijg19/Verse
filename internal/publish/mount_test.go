@@ -50,6 +50,15 @@ func TestMountedReaderUsesCanonicalURLsAndRootArtifacts(t *testing.T) {
 	if bytes.Contains(files["404.html"], []byte(`rel="canonical"`)) || bytes.Contains(files["index.html"], []byte(`target="_blank"`)) {
 		t.Error("404 must have no canonical; portfolio links must stay in the same tab")
 	}
+	const source = `href="https://github.com/divijg19/Verse"`
+	if !bytes.Contains(files["index.html"], []byte(source)) {
+		t.Fatal("missing project source link")
+	}
+	changedSource := copyFiles(files)
+	changedSource["index.html"] = bytes.ReplaceAll(files["index.html"], []byte(source), []byte(`href="https://github.com/divijg19/Other"`))
+	if err := publish.Validate(changedSource, base); err == nil {
+		t.Error("the source link exception allowed a different repository")
+	}
 	for name := range files {
 		if strings.HasPrefix(name, "verse/") {
 			t.Errorf("unexpected physical mount in %s", name)

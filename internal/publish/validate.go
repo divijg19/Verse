@@ -451,7 +451,8 @@ func htmlAttr(node *html.Node, key string) string {
 
 // checkMountedLink translates a public URL back into its unprefixed artifact key.
 func checkMountedLink(name, ref string, files map[string][]byte, opts Options, portfolioLink bool) error {
-	if strings.HasPrefix(ref, "#") || (portfolioLink && portfolioDestination(ref)) {
+	if strings.HasPrefix(ref, "#") || (portfolioLink && (portfolioDestination(ref) ||
+		(name == "index.html" && ref == "https://github.com/divijg19/Verse"))) {
 		return nil
 	}
 	parsed, err := url.Parse(ref)

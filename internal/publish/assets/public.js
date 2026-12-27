@@ -587,17 +587,104 @@
     if (status) status.textContent = message;
   }
 
+  // web/ts/about.ts
+  function introduction(cover) {
+    const dialog = cover.querySelector("#about");
+    const trigger = cover.querySelector(".opening");
+    const tabs = [...dialog.querySelectorAll('[role="tab"]')];
+    const pages = dialog.querySelector(".about-pages");
+    function select(index) {
+      tabs.forEach((tab, i) => {
+        const selected = i === index;
+        tab.tabIndex = selected ? 0 : -1;
+        tab.setAttribute("aria-selected", String(selected));
+        document.getElementById(tab.getAttribute("aria-controls")).hidden =
+          !selected;
+      });
+      pages.scrollTop = 0;
+      tabs[index].focus();
+    }
+    tabs.forEach((tab, i) => {
+      const page = document.getElementById(tab.getAttribute("aria-controls"));
+      page.setAttribute("role", "tabpanel");
+      page.setAttribute("aria-labelledby", tab.id);
+      page.tabIndex = 0;
+      tab.onclick = () => select(i);
+      tab.onkeydown = (event) => {
+        let next = i;
+        switch (event.key) {
+          case "ArrowLeft":
+            next--;
+            break;
+          case "ArrowRight":
+            next++;
+            break;
+          case "Home":
+            next = 0;
+            break;
+          case "End":
+            next = tabs.length - 1;
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+        select((next + tabs.length) % tabs.length);
+      };
+    });
+    tabs[0].parentElement.hidden = false;
+    dialog.removeAttribute("popover");
+    trigger.removeAttribute("popovertarget");
+    trigger.onclick = () => {
+      dialog.showModal();
+      select(0);
+    };
+    for (const close of dialog.querySelectorAll("[popovertargetaction=hide]")) {
+      close.removeAttribute("popovertarget");
+      close.onclick = () => dialog.close();
+    }
+    dialog.onclick = (event) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      )
+        dialog.close();
+    };
+    const activities = dialog.querySelector("[data-try-activities]");
+    activities.hidden = false;
+    for (const button of activities.querySelectorAll("button")) {
+      button.onclick = () => {
+        dialog.close();
+        const mode = cover.querySelector(
+          `[name=mode][value="${button.value}"]`,
+        );
+        mode.click();
+        mode.focus();
+      };
+    }
+    const portfolios = dialog.querySelector("[data-portfolios]");
+    if (portfolios) {
+      portfolios.hidden = false;
+      portfolios.onclick = () => {
+        dialog.close();
+        const brand = document.querySelector(".brand-pill");
+        brand.focus();
+        brand.click();
+      };
+    }
+  }
+
   // web/ts/home.ts
   function today() {
     const d = new Date();
     return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
   }
-  var words = [
-    ["garden", "river", "window", "morning", "city", "orchard"],
-    ["keeps", "remembers", "borrows", "holds", "shelters", "carries"],
-    ["rain", "light", "summer", "sea", "silence", "night"],
-  ];
   function home(cover) {
+    introduction(cover);
     const get = (id) => document.getElementById(id);
     const modes = cover.querySelectorAll("[name=mode]");
     const saved = document.querySelector("[data-saved]");
@@ -650,9 +737,17 @@
       try {
         const stage = get(name);
         switch (stage.dataset.activity) {
-          case "words":
+          case "words": {
             stage.hidden = false;
+            const tools = await load();
+            if (token !== request) return;
+            announce(name, "");
+            tools.words(
+              (text) => void open("write", text),
+              (message) => announce(name, message),
+            );
             return;
+          }
           case "write":
           case "wander":
           case "games": {
@@ -677,7 +772,7 @@
         }
       } catch (error) {
         if (token === request) {
-          get(name).hidden = true;
+          if (name !== "inkling") get(name).hidden = true;
           announce(name, "Unavailable right now. ");
           const retry = document.createElement("button");
           const reload = error === moduleFailed;
@@ -691,46 +786,6 @@
       }
     }
     for (const input of modes) input.onchange = () => void open(input.value);
-    const buttons = [...cover.querySelectorAll(".composition button")];
-    buttons.forEach((button, i) => {
-      const label = document.createElement("label");
-      const lock = document.createElement("input");
-      lock.type = "checkbox";
-      const caption = document.createTextNode("");
-      label.append(lock, caption);
-      get("locks").append(label);
-      const pool = words[i];
-      button.disabled = false;
-      function update() {
-        button.title = "Change word";
-        caption.data = "Lock " + button.textContent;
-      }
-      button.onclick = () => {
-        const choices = pool.filter((w) => w !== button.textContent);
-        button.textContent =
-          choices[Math.floor(Math.random() * choices.length)];
-        update();
-      };
-      update();
-      lock.onchange = () => {
-        button.disabled = lock.checked;
-        get("again").disabled = buttons.every((b) => b.disabled);
-      };
-    });
-    get("again").onclick = () => buttons.forEach((b) => b.click());
-    const text = () => `The ${buttons[0].textContent} ${buttons[1].textContent}
-a little of the ${buttons[2].textContent}.`;
-    const close = () => get("word-options").hidePopover();
-    get("copy-words").onclick = async () => {
-      close();
-      const copied = await copyText(text());
-      announce("inkling", copied ? "Copied." : "Could not copy.");
-    };
-    get("send-words").onclick = () => {
-      close();
-      open("write", text());
-    };
-    get("word-tools").hidden = false;
     cover.querySelector(".modes").hidden = false;
   }
 

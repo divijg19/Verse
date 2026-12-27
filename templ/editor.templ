@@ -40,9 +40,29 @@ templ EditorScreen(ctx context.Context, title string, poemID string, content str
 	</div>
 }
 
+templ promptReference() {
+	<details class="prompt-reference" hidden>
+		<summary>Prompt</summary>
+		<p></p>
+		<button type="button">Copy</button>
+		<button type="button">Insert at cursor</button>
+		<button type="button">Dismiss</button>
+		<span role="status"></span>
+	</details>
+}
+
 templ EditorContent(ctx context.Context, title string, poemID string, content string) {
 	<div data-editor-root class="not-prose flex h-full min-h-0 flex-col">
 		<style>
+			.prompt-reference {
+				color: #d8b4fe;
+				font-size: .85rem;
+				max-height: min(9rem, 24dvh);
+				overflow: auto;
+				flex: none;
+			}
+			.prompt-reference p { white-space: pre-wrap; overflow-wrap: anywhere; font: italic 1rem/1.5 Georgia, serif; }
+			.prompt-reference :is(summary,button) { cursor: pointer; padding: .3rem .6rem .3rem 0; }
 				.verse-editor-root-frame {
 					display: flex;
 					height: 100%;
@@ -431,6 +451,7 @@ templ EditorContent(ctx context.Context, title string, poemID string, content st
 					}
 				</div>
 				<div class="verse-editor-card-body">
+					@promptReference()
 					<textarea
 						name="content"
 						data-editor-base
@@ -489,6 +510,7 @@ templ EditorContent(ctx context.Context, title string, poemID string, content st
 						@If(poemID != "") {
 							<input type="hidden" name="id" value={ poemID }/>
 						}
+						@promptReference()
 						<div class="verse-editor-overlay-well">
 							<textarea
 								name="content"

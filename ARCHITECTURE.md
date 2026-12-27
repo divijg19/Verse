@@ -367,10 +367,16 @@ Focus:
 
 `Caelum` is the inspiration surface within Verse.
 
-It provides exactly one thing: a button that returns one of ten conceptual, non-imperative
-prompts, held as a static list in `internal/services/prompts.go` and served as an HTML fragment
-by `handlers.PromptHandler`. There is no generation, no model, and no network call — the whole
-feature is ten strings and `math/rand/v2`.
+`internal/prompts/exercises.json` holds complete, original prompts grouped by type and tone.
+Go embeds the file for the Caelum screen and draws from its Concepts for the `/prompt`
+HTMX fallback. `web/ts/caelum.ts` enhances that screen from the persistent author navigation
+bundle. A prompt reference follows only the corresponding Open Editor request; it has no form
+field and enters the draft only on explicit insertion.
+
+`web/ts/prompts.ts` and `web/ts/inkling.ts` share selection and word controls across
+Caelum and Inkling. They bundle `words.json` and `fragments.json` into author navigation
+and the lazy public activities module. The complete exercises stay off the public site.
+History, personal words and locks live in memory. No model or prompt database is required.
 
 ---
 
