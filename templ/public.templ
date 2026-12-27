@@ -43,9 +43,15 @@ templ PublicLayout(site PublicSite, page PublicPage, path string, sharePath stri
 			<script src={ site.Path(site.ScriptPath) } defer></script>
 		</head>
 		<body data-page={ string(page) } data-index={ site.Path("/search.json") }>
+			if page == PublicPageCosmos {
+				@content
+			} else {
 			<div class="public-shell">
 				<header class="public-header">
 					@brandPill(site)
+					if page == PublicPageHome {
+						<a class="rail-pill cosmos-link" href={ site.Path("/cosmos") }><span class="rail-chevron" aria-hidden="true"></span>Cosmos</a>
+					}
 					<div class="reading-tools" hidden>
 						if page == PublicPageWork {
 							<button type="button" id="focus" aria-pressed="false">Focus</button>
@@ -78,6 +84,7 @@ templ PublicLayout(site PublicSite, page PublicPage, path string, sharePath stri
 					@bottomRail(sharePath, "Share")
 				}
 			</div>
+			}
 		</body>
 	</html>
 }

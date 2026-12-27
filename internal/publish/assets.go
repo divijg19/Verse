@@ -13,19 +13,19 @@ import (
 // publicAssets holds the public site's static files. It is embedded so the build command has no
 // dependency on the working directory, and so the bytes in the output are the bytes in the source.
 //
-//go:embed assets/public.css assets/public.js assets/activities.js
+//go:embed assets/public.css assets/public.js assets/activities.js assets/cosmos.js assets/cosmos.css
 var publicAssets embed.FS
 
 // Workers Static Assets applies these rules even when the portfolio gateway is bypassed.
 // Only content-addressed assets can be cached across publications.
-func readerHeaders(basePath, style, script, module string) []byte {
+func readerHeaders(basePath string, assets ...string) []byte {
 	headers := `/*
   Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
 `
-	for _, asset := range []string{style, script, module} {
+	for _, asset := range assets {
 		headers += basePath + asset + "\n  Cache-Control: public, max-age=31536000, immutable\n"
 	}
 	return []byte(headers)

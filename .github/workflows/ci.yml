@@ -43,8 +43,8 @@ env:
   DATABASE_URL: postgres://verse:verse@localhost:5432/verse?sslmode=disable
 
 jobs:
-  verify:
-    name: Verify
+  checks:
+    name: Build and test
     runs-on: ubuntu-latest
 
     services:
@@ -58,9 +58,9 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd="pg_isready -U verse"
-          --health-interval=10s
+          --health-interval=2s
           --health-timeout=5s
-          --health-retries=5
+          --health-retries=25
 
     steps:
       - name: Checkout repository
@@ -158,7 +158,7 @@ jobs:
           # go.mod. Without this, bumping the module to a new minor would leave CI building it with
           # the previous line.
           #
-          # Every `go-version` line is compared, not just the first. The three jobs are independent
+          # Every `go-version` line is compared, not just the first. The jobs are independent
           # and an earlier revision checked only the Verify job, so the other two could have pinned a
           # different minor while this gate reported success. bun fmt normalizes these values to
           # double quotes, which the pattern follows.
@@ -182,10 +182,26 @@ jobs:
       # config verify` as its own step ahead of the action that installed the binary, which failed
       # with exit 127 on every run. Installing explicitly makes the ordering a property of the file
       # rather than of which step happens to come first, and drops a third-party action.
+      - name: Identify Go toolchain
+        id: toolchain
+        run: echo "version=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pinned analysis tools
+        id: tools
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/go/bin/golangci-lint
+            ~/go/bin/staticcheck
+            ~/go/bin/govulncheck
+          key: analysis-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml') }}
+
       - name: Install linters
+        if: steps.tools.outputs.cache-hit != 'true'
         run: |
           go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
           go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
       - name: Verify lint configuration
         # A lint config that does not validate is worse than none: the run aborts, or silently
@@ -243,13 +259,9 @@ jobs:
         # the command that pushes the artifact, and a binary called verse-publish that is not
         # cmd/verse-publish is the kind of thing that costs an hour.
         run: |
-          go build -tags netgo -ldflags="-s -w" -o verse ./cmd/server
-          go build -tags netgo -ldflags="-s -w" -o migrate ./cmd/migrate
-          go build -tags netgo -ldflags="-s -w" -o verse-export ./cmd/verse-export
-          go build -tags netgo -ldflags="-s -w" -o publish ./cmd/publish
-          go build -tags netgo -ldflags="-s -w" -o verse-publish ./cmd/verse-publish
-          go build -tags netgo -ldflags="-s -w" -o verse-artifact ./cmd/verse-artifact
-          go build -tags netgo -ldflags="-s -w" -o verse-cleanup ./cmd/verse-cleanup
+          mkdir -p "$RUNNER_TEMP/bin"
+          go build -tags netgo -ldflags="-s -w" -o "$RUNNER_TEMP/bin/" \
+            ./cmd/{server,migrate,verse-export,publish,verse-publish,verse-artifact,verse-cleanup}
 
       - name: Create the disposable test database
         # The truncating tests must target a database whose name marks it disposable, so they can
@@ -265,15 +277,15 @@ jobs:
           psql "postgres://verse:verse@localhost:5432/verse_test" -tAc 'SELECT current_database()'
 
       - name: Run migrations
-        run: go run ./cmd/migrate
+        run: '"$RUNNER_TEMP/bin/migrate"'
 
       - name: Build the public site
         # The publisher is the artifact the split exists to produce. Building it here catches CLI
         # wiring and the validation gate in the same environment that runs the migrations. An empty
         # library is a valid input: the index must still say there is nothing published.
         run: |
-          go run ./cmd/publish -list
-          go run ./cmd/publish -out /tmp/verse-dist -base-url https://verse.test
+          "$RUNNER_TEMP/bin/publish" -list
+          "$RUNNER_TEMP/bin/publish" -out /tmp/verse-dist -base-url https://verse.test
           test -f /tmp/verse-dist/404.html
 
       - name: Test the development scripts
@@ -338,7 +350,51 @@ jobs:
       - name: Vulnerability scan
         # Pinned rather than @latest, so a new advisory database cannot change the result of a run
         # without a deliberate commit.
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+        run: govulncheck ./...
+
+  browser:
+    name: Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache-dependency-path: go.sum
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "latest"
+      - run: bun install --frozen-lockfile
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+      - run: bunx playwright-core install --with-deps --only-shell chromium
+      - name: Test the database-free author and public reader
+        run: |
+          go install "github.com/a-h/templ/cmd/templ@$(go list -m -f '{{.Version}}' github.com/a-h/templ)"
+          bun dev &
+          preview=$!
+          trap 'kill -INT "$preview" || true' EXIT
+          for url in http://localhost:8080/caelum http://localhost:4000/cosmos; do
+            curl -fsS --retry 60 --retry-delay 1 --retry-connrefused "$url" -o /dev/null
+          done
+          bun scripts/caelum-browser.ts
+          bun scripts/reader-browser.ts
+          bun scripts/cosmos-browser.ts
+
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    needs: [checks, browser, least-privilege, container]
+    if: always()
+    steps:
+      - name: Require all jobs to succeed
+        env:
+          PASSED: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+        run: test "$PASSED" = true
 
   # The serving credential holds no capability the application does not use.
   #
@@ -355,7 +411,6 @@ jobs:
   least-privilege:
     name: Least privilege
     runs-on: ubuntu-latest
-    needs: verify
 
     services:
       postgres:
@@ -368,9 +423,9 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd="pg_isready -U verse"
-          --health-interval=10s
+          --health-interval=2s
           --health-timeout=5s
-          --health-retries=5
+          --health-retries=25
 
     steps:
       - name: Checkout repository
@@ -587,7 +642,6 @@ jobs:
   container:
     name: Container
     runs-on: ubuntu-latest
-    needs: verify
 
     services:
       postgres:
@@ -600,9 +654,9 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd="pg_isready -U verse"
-          --health-interval=10s
+          --health-interval=2s
           --health-timeout=5s
-          --health-retries=5
+          --health-retries=25
 
     steps:
       - name: Checkout repository
@@ -611,7 +665,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          # Floating patch, for the same reason as the verify job. See the note there.
+          # Floating patch, for the same reason as the build job. See the note there.
           go-version: "1.27.x"
           check-latest: true
 
@@ -812,7 +866,10 @@ jobs:
           # which is a poor reason to fail, and the kind of assertion that gets bumped until nobody
           # reads it again. Deriving the number also makes the check stronger: it now asserts the
           # service applied exactly the migration set that shipped, not a number someone remembered.
-          expected=$(ls migrations/*.sql | wc -l)
+          shopt -s nullglob
+          migrations=(migrations/*.sql)
+          expected=${#migrations[@]}
+          shopt -u nullglob
           if [ "$expected" -eq 0 ]; then
             echo "::error::no migrations found in migrations/, the assertion below would be vacuous"
             exit 1

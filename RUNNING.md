@@ -1291,18 +1291,26 @@ The Archive search box starts hidden and searches the rendered titles and excerp
 without fetching `/search.json`. Broad searches show results in batches of 40. The complete
 unfiltered list of published works is available without JavaScript.
 
-For an optional browser regression check, run `bun dev` with the default sample collection.
-With Node, `playwright-core` and a Chromium executable available, run:
+For the same browser checks as CI, run `bun dev` with the default sample collection.
+In another terminal, use the locked `playwright-core` development dependency. Set `CHROMIUM`
+to an existing executable to skip the browser installation.
 
 ```sh
-CHROMIUM=/path/to/chromium node scripts/reader-browser.mjs http://localhost:4000
-CHROMIUM=/path/to/chromium node scripts/caelum-browser.mjs http://localhost:8080
+bunx playwright-core install --only-shell chromium
+bun scripts/reader-browser.ts http://localhost:4000
+bun scripts/cosmos-browser.ts http://localhost:4000
+bun scripts/caelum-browser.ts http://localhost:8080
 ```
 
 The reader's last argument can also be a local mounted URL, e.g. `http://127.0.0.1:8814/verse`.
 The check uses fresh browser contexts, real clipboard writes and downloads, and simulated
 storage and network failures. It also checks daily rollover, long Unicode cards, filtering,
 keyboard navigation, menu typography and layout stability across viewport sizes.
+
+Choose **Cosmos** above Home, then **Explore**. Select a star and a planet. Drag or use
+the arrow keys to rotate, scroll or pinch to zoom, and press 0 to reset. Escape returns
+one level. The Cosmos check covers all nine worlds, keyboard and touch navigation,
+reduced motion, the Home link and isolation of the page's assets.
 
 The Caelum check exercises the sky, keyboard and touch input, simulated device location,
 permission denial, simple view, author prompts, copying, editor references and Focus Mode.
@@ -1492,8 +1500,11 @@ a review, whereas the application refuses to serve content without a valid sessi
   already hashed. That is not how the authoring side is built, so it revalidates instead.
 
 - **Health of the commit graph.** A change is validated when its pull request targets `main`, and
-  again when it merges into `main`. Superseded runs are canceled automatically. See
-  `.github/workflows/ci.yml`.
+  again when it merges into `main`. Build and test, Chromium, Least privilege and Container
+  run independently. The `Verify` gate requires all four to succeed. CI caches pinned Go
+  analysis binaries and Chromium. Superseded runs are canceled automatically. See
+  `.github/workflows/ci.yml`. The publication workflow sets up Bun only for a changed
+  build that needs Wrangler.
 
 ---
 

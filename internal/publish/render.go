@@ -36,6 +36,14 @@ func Render(works []publictempl.PublicWork, opts Options) (map[string][]byte, er
 	if err != nil {
 		return nil, err
 	}
+	cosmosJS, js, err := publicAsset("cosmos.js")
+	if err != nil {
+		return nil, err
+	}
+	cosmosCSS, css, err := publicAsset("cosmos.css")
+	if err != nil {
+		return nil, err
+	}
 	site := publictempl.PublicSite{
 		ActivitiesPath: activitiesPath,
 		Title:          opts.Title,
@@ -66,6 +74,11 @@ func Render(works []publictempl.PublicWork, opts Options) (map[string][]byte, er
 	if err := add("index.html", publictempl.PublicIndex(site)); err != nil {
 		return nil, err
 	}
+	cosmos := site
+	cosmos.ScriptPath, cosmos.AssetPath = cosmosJS, cosmosCSS
+	if err := add("cosmos/index.html", publictempl.PublicCosmos(cosmos)); err != nil {
+		return nil, err
+	}
 	if err := add("archive/index.html", publictempl.PublicArchive(site)); err != nil {
 		return nil, err
 	}
@@ -87,7 +100,9 @@ func Render(works []publictempl.PublicWork, opts Options) (map[string][]byte, er
 	files[strings.TrimPrefix(assetPath, "/")] = assetBytes
 	files[strings.TrimPrefix(scriptPath, "/")] = scriptBytes
 	files[strings.TrimPrefix(activitiesPath, "/")] = activities
-	files["_headers"] = readerHeaders(opts.basePath, assetPath, scriptPath, activitiesPath)
+	files[strings.TrimPrefix(cosmosJS, "/")] = js
+	files[strings.TrimPrefix(cosmosCSS, "/")] = css
+	files["_headers"] = readerHeaders(opts.basePath, assetPath, scriptPath, activitiesPath, cosmosJS, cosmosCSS)
 	files["robots.txt"] = robotsTXT()
 
 	if files["search.json"], err = searchJSON(site); err != nil {

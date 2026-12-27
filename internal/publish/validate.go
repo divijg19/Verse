@@ -2,7 +2,7 @@ package publish
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -21,6 +21,7 @@ import (
 var requiredOutputs = []string{
 	"index.html",
 	"archive/index.html",
+	"cosmos/index.html",
 	"share/index.html",
 	"404.html",
 	"search.json",
@@ -98,7 +99,18 @@ func Validate(files map[string][]byte, baseURL string) error {
 	if !bytes.Equal(files[strings.TrimPrefix(modulePath, "/")], module) {
 		return errors.New("missing or changed reader activities module")
 	}
-	if !bytes.Equal(files["_headers"], readerHeaders(opts.basePath, stylePath, scriptPath, modulePath)) {
+	cosmosJS, js, err := publicAsset("cosmos.js")
+	if err != nil {
+		return err
+	}
+	cosmosCSS, css, err := publicAsset("cosmos.css")
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(files[strings.TrimPrefix(cosmosJS, "/")], js) || !bytes.Equal(files[strings.TrimPrefix(cosmosCSS, "/")], css) {
+		return errors.New("missing or changed Cosmos assets")
+	}
+	if !bytes.Equal(files["_headers"], readerHeaders(opts.basePath, stylePath, scriptPath, modulePath, cosmosJS, cosmosCSS)) {
 		return errors.New("missing or changed reader headers")
 	}
 	for _, required := range requiredOutputs {
@@ -124,13 +136,17 @@ func Validate(files map[string][]byte, baseURL string) error {
 			if err != nil {
 				return fmt.Errorf("parse %s: %w", name, err)
 			}
-			if err := scanHTML(name, doc, ownHost, opts.basePath+scriptPath, opts.basePath+modulePath, opts.basePath+stylePath); err != nil {
+			script, style := scriptPath, stylePath
+			if name == "cosmos/index.html" {
+				script, style = cosmosJS, cosmosCSS
+			}
+			if err := scanHTML(name, doc, ownHost, opts.basePath+script, opts.basePath+modulePath, opts.basePath+style); err != nil {
 				return err
 			}
 			if err := validateLinks(name, doc, files, opts); err != nil {
 				return err
 			}
-		case "/"+name == scriptPath, "/"+name == modulePath, "/"+name == stylePath:
+		case "/"+name == scriptPath, "/"+name == modulePath, "/"+name == stylePath, "/"+name == cosmosJS, "/"+name == cosmosCSS:
 			// Exact bytes checked above.
 		case strings.HasSuffix(name, ".json"):
 			if err := scanJSON(name, body, ownHost, opts, files); err != nil {

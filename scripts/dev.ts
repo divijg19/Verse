@@ -572,7 +572,7 @@ async function develop(config: ReturnType<typeof options>) {
             /\.templ$|static\/css\/.*\.css$/.test(path),
         ));
     const readerOnly =
-      /\/(activities|home|about|reading|calendar|public|studio|archive|share_studio|draft|discovery|games|status)\.ts$/;
+      /\/(activities|cosmos|galaxy|home|about|reading|calendar|public|studio|archive|share_studio|draft|discovery|games|status)\.ts$/;
     const authorJS =
       vocabulary ||
       initial ||

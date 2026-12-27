@@ -1,7 +1,7 @@
 // The TypeScript build.
 //
-// Seven bundles come out of this: the editor's Focus Mode, the guest editor's autosave, the
-// navigation, the author's Share actions, the reader, its optional activities, and the public
+// Eight bundles come out of this: the editor's Focus Mode, the guest editor's autosave, the
+// navigation, the author's Share actions, the reader, its optional activities, Cosmos and the public
 // submission page's Copy Text action. Bun is the compiler,
 // because Bun is already a build dependency of this repository
 // for the authoring stylesheet, and a second toolchain for a second language would cost more than the
@@ -73,6 +73,7 @@ const bundles: Bundle[] = [
     module: true,
   },
   { source: "web/ts/editor.ts", output: "static/js/editor.js" },
+  { source: "web/ts/cosmos.ts", output: "internal/publish/assets/cosmos.js" },
   { source: "web/ts/guest.ts", output: "static/js/guest.js" },
   { source: "web/ts/navigation.ts", output: "static/js/navigation.js" },
   { source: "web/ts/share.ts", output: "static/js/share.js" },

@@ -168,6 +168,16 @@ figcaption {
   gap: 0.3rem;
   min-height: 2.75rem;
 }
+.cosmos-link .rail-chevron {
+  transform: rotate(225deg);
+}
+@media (min-width: 30rem) {
+  .cosmos-link {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+  }
+}
 .public-rail {
   display: flex;
   align-items: center;

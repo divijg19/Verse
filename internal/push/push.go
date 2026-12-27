@@ -37,7 +37,7 @@ package push
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -418,7 +418,7 @@ func (c Config) Deploy(ctx context.Context, digest string) error {
 		payload["client_payload"] = map[string]string{"digest": digest}
 	}
 
-	body, err := json.Marshal(payload)
+	body, err := json.Marshal(payload, json.Deterministic(true))
 	if err != nil {
 		return fmt.Errorf("encode the dispatch: %w", err)
 	}
