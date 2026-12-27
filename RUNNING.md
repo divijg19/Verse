@@ -1304,13 +1304,26 @@ The check uses fresh browser contexts, real clipboard writes and downloads, and 
 storage and network failures. It also checks daily rollover, long Unicode cards, filtering,
 keyboard navigation, menu typography and layout stability across viewport sizes.
 
-The Caelum check exercises author prompts, copying, editor references and Focus Mode.
+The Caelum check exercises the sky, keyboard and touch input, simulated device location,
+permission denial, simple view, author prompts, copying, editor references and Focus Mode.
 For an authenticated local preview, supply `VERSE_AUTHORIZATION` to that check.
-In Caelum, **Generate Prompt** draws a concept by default. **Options** offers other
+
+In Caelum, hover over a star or tap it once to bring it to the centre. Select it again
+to open a prompt. Tab or use the arrow keys to explore the stars and Enter to open one.
+Escape closes a dialog or clears a selection. The small constellation button at bottom
+right switches to simple view. This preference is remembered locally when storage is available.
+
+The compass at bottom left opens **Sky location**. The default sky looks up from 35° N,
+0° E at the current time. Enter signed latitude and longitude or select **Use my location**
+to ask the browser for a one-time position (HTTPS or localhost). The chart uses whole degrees
+and resets on a full page load. Its bright stars follow the sky even during daylight; the nine
+prompt stars are designed for navigation. See [star catalog credits](internal/sky/README.md).
+
+**Generate Prompt** draws from the selected category. **Options** offers other
 types, tone where applicable, and the same Word sets as Inkling. Surprise me excludes
 revision tasks. **Open Editor** carries the current prompt as a collapsible reference.
 Only **Insert at cursor** adds it to the poem. Dismiss removes both editor references.
-History survives navigation within the author shell until reset or a full page load.
+Each category keeps its own history within the author shell until reset or a full page load.
 The first save redirects to the newly created work’s URL. That full page load clears
 the reference and history; copy the prompt first if you want to keep it beyond that save.
 

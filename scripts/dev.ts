@@ -591,7 +591,7 @@ async function develop(config: ReturnType<typeof options>) {
     ]);
     const go = has(/\.(go|templ)$/);
     const authorCode =
-      has(/internal\/prompts\/exercises\.json$/) ||
+      has(/internal\/(prompts\/exercises\.json|sky\/stars\.csv)$/) ||
       (go &&
         (initial ||
           changes.some(
@@ -657,7 +657,8 @@ async function develop(config: ReturnType<typeof options>) {
         name.endsWith("_templ.go") ||
         name.endsWith("_test.go") ||
         (!/\.(go|ts|templ|css|svg|png|woff2?)$/.test(name) &&
-          !/^prompts\/.*\.json$/.test(name))
+          !/^prompts\/.*\.json$/.test(name) &&
+          name !== "sky/stars.csv")
       )
         return;
       const path = resolve(folder, name);

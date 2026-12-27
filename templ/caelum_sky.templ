@@ -1,0 +1,253 @@
+package templ
+
+import "github.com/divijg19/Verse/internal/sky"
+
+var promptStars = []struct{ name, hint string }{
+	{"Surprise me", "Follow an unexpected direction."},
+	{"Concepts", "An idea to build a piece around."},
+	{"Openings", "A first line to carry forward."},
+	{"Observations", "Begin with something around you."},
+	{"Questions", "Something worth wondering about."},
+	{"Exercises", "Explore another way of writing."},
+	{"Constraints", "Find freedom within a limitation."},
+	{"Revision", "Look again at something you’ve written."},
+	{"Word sets", "Find a connection between words."},
+}
+
+templ caelumSky() {
+	<style>
+		#viewport:has(#caelum[data-sky]) { background: #020205; }
+		#viewport:has(#caelum[data-sky])::before { display: none; }
+		#screen:has(#caelum[data-sky]) {
+			max-width: none;
+			overflow: auto;
+			scrollbar-width: thin;
+		}
+		.verse-surface-shell:has(#caelum[data-sky]) {
+			height: 100%;
+			min-height: 17rem;
+			padding: 0;
+			gap: 0;
+			position: relative;
+		}
+		.verse-surface-shell:has(#caelum[data-sky]) h1 {
+			position: absolute;
+			inset: 0 0 auto;
+			text-align: center;
+			font: 400 1.15rem/2 Georgia, serif;
+			text-transform: uppercase;
+			letter-spacing: .42em;
+			color: #ded9ef;
+			pointer-events: none;
+		}
+		#caelum[data-sky] { height: 100%; position: relative; }
+		#screen:has(#caelum:not([data-sky])) { overflow-y: auto; }
+		.verse-surface-body:has(#caelum:not([data-sky])) { overflow-y:auto; }
+		#caelum-sky {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			pointer-events: none;
+			background:
+				radial-gradient(ellipse at 48% 48%, #19152b66, transparent 58%),
+				linear-gradient(146deg, transparent 22%, #13102452 46%, #100f214a 51%, transparent 74%),
+				#020205;
+		}
+		#prompt-sky {
+			position: absolute;
+			inset: 2.65rem 0 3.25rem;
+			max-width: 68rem;
+			margin: auto;
+			touch-action: manipulation;
+		}
+		#star-lines { position: absolute; width:100%; height:100%; pointer-events:none; overflow:visible; }
+		#star-lines line { stroke: #b7b6ee; stroke-width: .9; opacity: .32; transition: opacity .35s; }
+		#prompt-sky[data-selected] line { opacity: .12; }
+		#prompt-sky[data-selected] .lit { opacity: .5; }
+		#caelum button:is(.prompt-star, #star-choice, .sky-tool) {
+			background: none;
+			border: none;
+			padding: 0;
+			cursor: pointer;
+			color: inherit;
+			border-radius: 50%;
+			touch-action: manipulation;
+		}
+		.prompt-star, #star-choice {
+			position: absolute;
+			transform: translate(-50%, -50%);
+			width: 48px;
+			height: 48px;
+		}
+		.prompt-star { --light: #e6e2ff; --size: 7px; }
+		.prompt-star[data-kind="Surprise me"] { --light: #f6e9ff; --size: 10px; }
+		.prompt-star[data-kind="Concepts"] { --light: #caa9ff; --size: 9px; }
+		.prompt-star[data-kind="Openings"] { --light: #ffdcac; }
+		.prompt-star[data-kind="Questions"] { --light: #aaceff; --size: 8px; }
+		.prompt-star[data-kind="Exercises"] { --light: #ffe9cf; }
+		.prompt-star[data-kind="Constraints"] { --light: #ecc4a0; }
+		.prompt-star[data-kind="Revision"] { --light: #d7bfff; --size: 8px; }
+		.prompt-star[data-kind="Word sets"] { --light: #c4dcff; }
+		.star-core {
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: var(--size);
+			height: var(--size);
+			transform: translate(-50%,-50%);
+			color: var(--light);
+			background: #fff;
+			border-radius: 50%;
+			box-shadow: 0 0 3px 1px white, 0 0 10px 3px currentColor, 0 0 28px 6px color-mix(in srgb,currentColor 40%, transparent);
+			pointer-events: none;
+			transition: opacity .35s, scale .3s;
+			animation: breathe-star 6s ease-in-out infinite alternate;
+		}
+		.star-core::before, .star-core::after {
+			content: "";
+			position: absolute;
+			inset: -250% -140%;
+			background: currentColor;
+			clip-path: polygon(50% 0,54% 44%,100% 50%,54% 56%,50% 100%,46% 56%,0 50%,46% 44%);
+		}
+		.star-core::after { transform: rotate(45deg) scale(.5); opacity: .65; }
+		@keyframes breathe-star { to { filter: brightness(1.25) drop-shadow(0 0 6px currentColor); } }
+		#prompt-sky[data-selected] .prompt-star:not([aria-pressed="true"]) .star-core { opacity:.55; }
+		.prompt-star:is(:hover,:focus-visible,[aria-pressed="true"]) .star-core {
+			box-shadow: 0 0 6px 3px white, 0 0 22px 8px currentColor, 0 0 68px 16px #a884ff55;
+		}
+		.prompt-star[aria-pressed="true"] { --size: 11px; }
+		.prompt-star[aria-pressed="true"]::before {
+			content:""; display:block; margin:auto; width:4px; height:4px; border-radius:50%; background: var(--light);
+		}
+		.star-tag {
+			position: absolute;
+			top: 100%;
+			left: 50%;
+			transform: translateX(-50%);
+			white-space: nowrap;
+			opacity: 0;
+			font: 1rem Georgia,serif;
+			color: #eae3fb;
+			text-shadow: 0 1px 5px #000;
+			pointer-events: none;
+			transition: opacity .14s;
+		}
+		.prompt-star[data-side="left"] .star-tag { transform: none; left: 0; }
+		.prompt-star[data-side="right"] .star-tag { transform: none; left: auto; right: 0; }
+		.prompt-star[data-bottom] .star-tag { top:auto; bottom:100%; }
+		.prompt-star:is(:hover,:focus-visible):not([aria-pressed=true]) .star-tag { opacity: 1; }
+		#star-choice { left: 50%; top: 42%; }
+		#star-caption {
+			position: absolute;
+			top: 100%; left: 50%; transform: translateX(-50%);
+			width: min(18rem, 52vw);
+			text-align: center;
+			text-shadow: 0 1px 5px black, 0 0 10px black;
+			font: 1.7rem/1.25 Georgia, serif;
+			color: #efeaff;
+			animation: show-star .25s ease-out;
+		}
+		@keyframes show-star { from { opacity:0; } }
+		#star-caption small { display:block; margin-top:.4rem; color:#cbc3df; font: .88rem/1.45 system-ui; }
+		#caelum .sky-tool {
+			width:44px; height:44px;
+			display:grid; place-items:center; position:absolute; bottom:0;
+			opacity:.6;
+		}
+		#caelum .sky-tool:hover, #caelum .sky-tool:focus-visible { opacity:1; }
+		.sky-tool:is(:hover,:focus-visible)::after {
+			content: attr(aria-label);
+			position: absolute;
+			right: 100%;
+			white-space: nowrap;
+			color: #cfc8e8;
+			font: .8rem system-ui;
+		}
+		#sky-location::after { left:100%; right:auto; }
+		#caelum:has(.sky-tool:is(:hover,:focus-visible)) #star-guide { visibility: hidden; }
+		#sky-view { right:0; }
+		#caelum:not([data-sky]) #sky-view { position:relative; margin-left:auto; }
+		#sky-location { left:0; }
+		#star-guide {
+			position:absolute; left:50%; bottom:1rem; transform:translateX(-50%);
+			font: .65rem/1.4 system-ui; letter-spacing:.23em; color:#aaa4bd;
+			white-space:nowrap; text-transform:uppercase;
+		}
+		#caelum :focus-visible { outline: 2px solid #c4b5fd; outline-offset: 3px; }
+		#prompt-dialog, #sky-settings {
+			margin:auto; padding:0; width:min(38rem,94vw); max-height:90dvh;
+			overflow:auto; overscroll-behavior:contain; border:none; border-radius:1.5rem;
+			background:#0e0d13; color:#eee; color-scheme:dark;
+			box-shadow: 0 16px 70px #000a;
+		}
+		#prompt-dialog::backdrop, #sky-settings::backdrop { background:#02020680; }
+		#prompt-dialog[open] { animation: show-star .2s ease-out; }
+		#prompt-dialog .verse-caelum-panel { border-color:#353041; background:linear-gradient(160deg,#181620,#0b0b0e 65%); }
+		#prompt-dialog #prompt-heading { font:1.5rem/1.2 Georgia,serif; text-transform:none; letter-spacing:0; color:#f0e6ff; }
+		#prompt-dialog .prompt-header [popovertarget] { margin-left:auto; }
+		#caelum #close-prompt { font-size:1.6rem; cursor:pointer; width:2rem; }
+		#sky-settings { width:min(24rem,94vw); padding:1.3rem; border:1px solid #34303e; }
+		#sky-settings h2 { font:1.5rem Georgia,serif; }
+		#sky-settings p { font-size:.86rem; color:#bdb6cc; margin:.7rem 0; }
+		#sky-settings .sky-fields { display:flex; gap:.75rem; margin:1rem 0; }
+		#sky-settings label { min-width:0; font-size:.82rem; }
+		#sky-settings input { width:100%; padding:.45rem; margin-top:.3rem; border:1px solid #443e4e; border-radius:.5rem; }
+		#sky-settings button { padding:.55rem; font-size:.86rem; color:#d8b4fe; cursor:pointer; }
+		#sky-settings [data-default] { margin-right:.5rem; }
+		#caelum:has(dialog[open]) .star-core { animation-play-state:paused; }
+		@media (max-width:1023px) {
+			#prompt-sky { top:.5rem; }
+			#star-caption { font-size:1.25rem; }
+			#star-caption small { font-size:.8rem; }
+		}
+		@media (max-height:32rem) {
+			#star-caption small { display:none; }
+			#star-guide { bottom:.75rem; }
+			#prompt-dialog .verse-caelum-prompt { min-height: 6.5rem; }
+		}
+		@media (prefers-reduced-motion:reduce) {
+			#caelum *, #prompt-dialog[open] { animation:none !important; transition:none !important; }
+		}
+	</style>
+	<div id="prompt-sky" role="group" aria-label="Choose a prompt star" data-stars={ sky.Catalog() } hidden>
+		<svg id="star-lines" aria-hidden="true"></svg>
+		for _, star := range promptStars {
+			<button type="button" class="prompt-star" data-kind={ star.name } data-hint={ star.hint } aria-label={ star.name } aria-description={ star.hint } aria-haspopup="dialog">
+				<span class="star-core"></span>
+				<span class="star-tag">{ star.name }</span>
+			</button>
+		}
+		<button type="button" id="star-choice" aria-haspopup="dialog" hidden>
+			<span id="star-caption"><span></span><small></small></span>
+		</button>
+	</div>
+	<p id="star-guide" hidden>Choose a star</p>
+	<button class="sky-tool" id="sky-location" type="button" aria-label="Sky location" hidden>
+		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+			<circle cx="12" cy="12" r="9"/><path d="M17 7l-3 7-7 3 3-7zM12 1v4M12 19v4M1 12h4M19 12h4"/>
+		</svg>
+	</button>
+	<dialog id="sky-settings" aria-labelledby="sky-heading">
+		<h2 id="sky-heading">Sky location</h2>
+		<p>Look straight up, with north at the top. The stars follow the time of day. The nine prompt stars stay within reach.</p>
+		<p>Use your device once or enter coordinates in degrees (south and west are negative). Verse rounds them to whole degrees and keeps them in this page’s memory.</p>
+		<button type="button" id="locate-sky">Use my location</button>
+		<div class="sky-fields">
+			<label>Latitude<input type="number" id="sky-lat" min="-90" max="90" step="any" required autocomplete="off"/></label>
+			<label>Longitude<input type="number" id="sky-lon" min="-180" max="180" step="any" required autocomplete="off"/></label>
+		</div>
+		<p role="status" id="location-status"></p>
+		<button type="button" id="apply-sky">Apply</button>
+		<button type="button" data-default>Default sky</button>
+		<button type="button" id="close-settings">Close</button>
+	</dialog>
+	<dialog id="prompt-dialog" aria-labelledby="prompt-heading"></dialog>
+	<button class="sky-tool" id="sky-view" type="button" hidden>
+		<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+			<path fill="none" stroke="currentColor" d="M3 16l7-9 5 6 6-9"/>
+			<circle cx="3" cy="16" r="2"/><circle cx="10" cy="7" r="2"/><circle cx="15" cy="13" r="2"/><circle cx="21" cy="4" r="2"/>
+		</svg>
+	</button>
+}

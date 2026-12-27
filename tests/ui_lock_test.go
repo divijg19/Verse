@@ -300,14 +300,20 @@ func TestDashboardPlacesOverviewAboveRecentAndKeepsSidebarQuickActions(t *testin
 	}
 }
 
-func TestCaelumUsesCompactPromptSurface(t *testing.T) {
+func TestCaelumSharesOnePromptPanelBetweenSkyAndSimpleView(t *testing.T) {
 	body := renderComponent(t, views.Caelum())
+	if strings.Count(body, `class="prompt-star"`) != 9 || strings.Count(body, `id="prompt-type"`) != 1 {
+		t.Fatal("expected nine stars and one shared generator")
+	}
 
 	assertContainsAll(t, body,
 		`>Caelum</h1>`,
 		`class="verse-surface-heading verse-mobile-screen-title"`,
 		`class="verse-caelum-panel verse-panel"`,
-		`>Prompt</p>`,
+		`id="prompt-heading">Prompt</p>`,
+		`id="prompt-sky"`,
+		`id="prompt-dialog"`,
+		`id="sky-view"`,
 		`id="prompt" class="verse-caelum-prompt-output italic"`,
 		`>Generate Prompt</button>`,
 		`>Open Editor</button>`,

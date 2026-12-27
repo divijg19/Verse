@@ -28,53 +28,61 @@ func CaelumContent() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"space-y-4\"><style>\n\t\t\t.verse-caelum-panel [hidden] { display: none !important; }\n\t\t\t.verse-caelum-panel :is(.prompt-choice, .word-row, .word-row label, .prompt-header) {\n\t\t\t\tdisplay: flex;\n\t\t\t\talign-items: center;\n\t\t\t\tjustify-content: space-between;\n\t\t\t\tgap: 0.5rem;\n\t\t\t\tmin-width: 0;\n\t\t\t\toverflow-wrap: anywhere;\n\t\t\t}\n\t\t\t#word-options {\n\t\t\t\tmargin: auto;\n\t\t\t\tpadding: 1rem;\n\t\t\t\twidth: min(22rem, 94vw);\n\t\t\t\tmax-height: 80dvh;\n\t\t\t\toverflow: auto;\n\t\t\t\tbackground: #101010;\n\t\t\t\tborder: 1px solid #333;\n\t\t\t\tborder-radius: 1.2rem;\n\t\t\t\tcolor: #eee;\n\t\t\t\tcolor-scheme: dark;\n\t\t\t}\n\t\t\t#word-options :is(input,select) {\n\t\t\t\tbackground: #181818;\n\t\t\t\tborder: 1px solid #383838;\n\t\t\t\tborder-radius: .6rem;\n\t\t\t\tpadding: .45rem;\n\t\t\t\tmin-width: 0;\n\t\t\t\taccent-color: #c084fc;\n\t\t\t}\n\t\t\t#word-options :is(.word-row,.prompt-choice) { margin-bottom: .65rem; }\n\t\t\t.verse-caelum-panel button:is([popovertarget],#prompt-back,#prompt-forward),\n\t\t\t#word-options button {\n\t\t\t\tcolor: #d8b4fe;\n\t\t\t\tfont-size: .85rem;\n\t\t\t\tpadding: .45rem;\n\t\t\t\tcursor: pointer;\n\t\t\t}\n\t\t\t.verse-caelum-panel button:disabled { opacity: .45; cursor: default; }\n\t\t\t.verse-caelum-panel .composition { white-space: pre-line; }\n\t\t\t.verse-caelum-panel .composition button {\n\t\t\t\tfont: inherit;\n\t\t\t\tcolor: inherit;\n\t\t\t\tmax-width: 100%;\n\t\t\t\toverflow-wrap: anywhere;\n\t\t\t\ttext-decoration: underline;\n\t\t\t\ttext-underline-offset: .25em;\n\t\t\t\ttext-decoration-thickness: 1px;\n\t\t\t\tcursor: pointer;\n\t\t\t}\n\t\t\t.verse-caelum-panel .composition button:disabled { text-decoration: none; opacity: 1; }\n\t\t\t.verse-caelum-panel .inkling-hint { margin-top: 1rem; font: .85rem system-ui; color: #aaa; }\n\t\t\t.verse-caelum-panel {\n\t\t\t\tmin-width: 0;\n\t\t\t\tpadding: 1rem 1.1rem;\n\t\t\t}\n\n\t\t\t.verse-caelum-prompt {\n\t\t\t\tdisplay: flex;\n\t\t\t\tmin-height: 12.5rem;\n\t\t\t\talign-items: center;\n\t\t\t\tpadding: 1.05rem 1.1rem;\n\t\t\t\tborder: 1px solid rgb(23 23 23);\n\t\t\t\tborder-radius: 1.2rem;\n\t\t\t\tbackground: linear-gradient(180deg, rgba(18, 18, 18, 0.92) 0%, rgba(10, 10, 10, 0.98) 100%);\n\t\t\t}\n\n\t\t\t.verse-caelum-prompt-output {\n\t\t\t\tmin-width: 0;\n\t\t\t\tfont-family: Georgia, Cambria, \"Times New Roman\", Times, serif;\n\t\t\t\tfont-size: 1.35rem;\n\t\t\t\tline-height: 1.42;\n\t\t\t\tcolor: rgb(216 180 254);\n\t\t\t\toverflow-wrap: anywhere;\n\t\t\t}\n\n\t\t\t.verse-caelum-actions {\n\t\t\t\tdisplay: flex;\n\t\t\t\tflex-wrap: wrap;\n\t\t\t\talign-items: center;\n\t\t\t\tgap: 0.75rem;\n\t\t\t\tpadding-top: 0.85rem;\n\t\t\t}\n\n\t\t\t@media (max-width: 639px) {\n\t\t\t\t.verse-caelum-panel {\n\t\t\t\t\tpadding: 1rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-caelum-prompt {\n\t\t\t\t\tmin-height: 10.75rem;\n\t\t\t\t\tpadding: 1rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-caelum-prompt-output {\n\t\t\t\t\tfont-size: 1.16rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-caelum-actions > #again {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t}\n\t\t\t\t.verse-caelum-actions > :is(#prompt-editor, #copy-words) {\n\t\t\t\t\tflex: 1 0 auto;\n\t\t\t\t}\n\t\t\t}\n\t\t\t.verse-caelum-actions .prompt-history {\n\t\t\t\tdisplay: flex;\n\t\t\t\tjustify-content: space-between;\n\t\t\t\tgap: .5rem;\n\t\t\t\tmargin-left: auto;\n\t\t\t}\n\t\t\t@media (max-width: 639px) {\n\t\t\t\t.verse-caelum-actions .prompt-history { width: 100%; }\n\t\t\t}\n\t\t\t#prompt-status:not(:empty) { font-size: .85rem; color: #d8b4fe; }\n\t\t</style><section class=\"verse-caelum-panel verse-panel\" data-exercises=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div id=\"caelum\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = caelumSky().Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<style>\n\t\t\t#caelum [hidden] { display: none !important; }\n\t\t\t.verse-caelum-panel :is(.prompt-choice, .word-row, .word-row label, .prompt-header) {\n\t\t\t\tdisplay: flex;\n\t\t\t\talign-items: center;\n\t\t\t\tjustify-content: space-between;\n\t\t\t\tgap: 0.5rem;\n\t\t\t\tmin-width: 0;\n\t\t\t\toverflow-wrap: anywhere;\n\t\t\t}\n\t\t\t#word-options {\n\t\t\t\tmargin: auto;\n\t\t\t\tpadding: 1rem;\n\t\t\t\twidth: min(22rem, 94vw);\n\t\t\t\tmax-height: 80dvh;\n\t\t\t\toverflow: auto;\n\t\t\t\tbackground: #101010;\n\t\t\t\tborder: 1px solid #333;\n\t\t\t\tborder-radius: 1.2rem;\n\t\t\t\tcolor: #eee;\n\t\t\t\tcolor-scheme: dark;\n\t\t\t}\n\t\t\t#word-options :is(input,select) {\n\t\t\t\tbackground: #181818;\n\t\t\t\tborder: 1px solid #383838;\n\t\t\t\tborder-radius: .6rem;\n\t\t\t\tpadding: .45rem;\n\t\t\t\tmin-width: 0;\n\t\t\t\taccent-color: #c084fc;\n\t\t\t}\n\t\t\t#word-options :is(.word-row,.prompt-choice) { margin-bottom: .65rem; }\n\t\t\t.verse-caelum-panel button:is([popovertarget],#prompt-back,#prompt-forward),\n\t\t\t#word-options button {\n\t\t\t\tcolor: #d8b4fe;\n\t\t\t\tfont-size: .85rem;\n\t\t\t\tpadding: .45rem;\n\t\t\t\tcursor: pointer;\n\t\t\t}\n\t\t\t.verse-caelum-panel button:disabled { opacity: .45; cursor: default; }\n\t\t\t.verse-caelum-panel .composition { white-space: pre-line; }\n\t\t\t.verse-caelum-panel .composition button {\n\t\t\t\tfont: inherit;\n\t\t\t\tcolor: inherit;\n\t\t\t\tmax-width: 100%;\n\t\t\t\toverflow-wrap: anywhere;\n\t\t\t\ttext-decoration: underline;\n\t\t\t\ttext-underline-offset: .25em;\n\t\t\t\ttext-decoration-thickness: 1px;\n\t\t\t\tcursor: pointer;\n\t\t\t}\n\t\t\t.verse-caelum-panel .composition button:disabled { text-decoration: none; opacity: 1; }\n\t\t\t.verse-caelum-panel .inkling-hint { margin-top: 1rem; font: .85rem system-ui; color: #aaa; }\n\t\t\t.verse-caelum-panel {\n\t\t\t\tmin-width: 0;\n\t\t\t\tpadding: 1rem 1.1rem;\n\t\t\t}\n\n\t\t\t.verse-caelum-prompt {\n\t\t\t\tdisplay: flex;\n\t\t\t\tmin-height: 12.5rem;\n\t\t\t\talign-items: center;\n\t\t\t\tpadding: 1.05rem 1.1rem;\n\t\t\t\tborder: 1px solid rgb(23 23 23);\n\t\t\t\tborder-radius: 1.2rem;\n\t\t\t\tbackground: linear-gradient(180deg, rgba(18, 18, 18, 0.92) 0%, rgba(10, 10, 10, 0.98) 100%);\n\t\t\t}\n\n\t\t\t.verse-caelum-prompt-output {\n\t\t\t\tmin-width: 0;\n\t\t\t\tfont-family: Georgia, Cambria, \"Times New Roman\", Times, serif;\n\t\t\t\tfont-size: 1.35rem;\n\t\t\t\tline-height: 1.42;\n\t\t\t\tcolor: rgb(216 180 254);\n\t\t\t\toverflow-wrap: anywhere;\n\t\t\t}\n\n\t\t\t.verse-caelum-actions {\n\t\t\t\tdisplay: flex;\n\t\t\t\tflex-wrap: wrap;\n\t\t\t\talign-items: center;\n\t\t\t\tgap: 0.75rem;\n\t\t\t\tpadding-top: 0.85rem;\n\t\t\t}\n\n\t\t\t@media (max-width: 639px) {\n\t\t\t\t.verse-caelum-panel {\n\t\t\t\t\tpadding: 1rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-caelum-prompt {\n\t\t\t\t\tmin-height: 10.75rem;\n\t\t\t\t\tpadding: 1rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-caelum-prompt-output {\n\t\t\t\t\tfont-size: 1.16rem;\n\t\t\t\t}\n\n\t\t\t\t.verse-caelum-actions > #again {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t}\n\t\t\t\t.verse-caelum-actions > :is(#prompt-editor, #copy-words) {\n\t\t\t\t\tflex: 1 0 auto;\n\t\t\t\t}\n\t\t\t}\n\t\t\t.verse-caelum-actions .prompt-history {\n\t\t\t\tdisplay: flex;\n\t\t\t\tjustify-content: space-between;\n\t\t\t\tgap: .5rem;\n\t\t\t\tmargin-left: auto;\n\t\t\t}\n\t\t\t@media (max-width: 639px) {\n\t\t\t\t.verse-caelum-actions .prompt-history { width: 100%; }\n\t\t\t}\n\t\t\t#prompt-status:not(:empty) { font-size: .85rem; color: #d8b4fe; }\n\t\t</style><div id=\"simple-prompts\"><section class=\"verse-caelum-panel verse-panel\" data-exercises=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templruntime.NewAttributeExpression(prompts.Catalog()).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/caelum_content.templ`, Line: 123, Col: 84}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/caelum_content.templ`, Line: 125, Col: 84}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var2)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"><div class=\"prompt-header\"><p class=\"verse-eyebrow\">Prompt</p><button type=\"button\" popovertarget=\"word-options\" hidden>Options ▾</button></div><div id=\"word-options\" popover=\"auto\"><label class=\"prompt-choice\">Prompt <select id=\"prompt-type\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\"><div class=\"prompt-header\"><p class=\"verse-eyebrow\" id=\"prompt-heading\">Prompt</p><button type=\"button\" popovertarget=\"word-options\" hidden>Options ▾</button> <button type=\"button\" id=\"close-prompt\" aria-label=\"Close prompt\" hidden>×</button></div><div id=\"word-options\" popover=\"auto\"><label class=\"prompt-choice\">Prompt <select id=\"prompt-type\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		for _, kind := range []string{"Surprise me", "Concepts", "Openings", "Observations", "Questions", "Exercises", "Constraints", "Revision", "Word sets"} {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<option")
+		for _, star := range promptStars {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<option")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if kind == "Concepts" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, " selected")
+			if star.name == "Concepts" {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, " selected")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, ">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, ">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var3 string
-			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(kind)
+			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(star.name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/caelum_content.templ`, Line: 132, Col: 54}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/caelum_content.templ`, Line: 135, Col: 64}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</option>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</option>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</select></label>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</select></label>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -86,7 +94,7 @@ func CaelumContent() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<button id=\"prompt-reset\" type=\"button\">Reset options</button> <button popovertarget=\"word-options\" popovertargetaction=\"hide\" type=\"button\">Done</button></div><div class=\"verse-caelum-prompt mt-4\"><div id=\"prompt\" class=\"verse-caelum-prompt-output italic\" aria-live=\"polite\">Generate a prompt.</div><div id=\"caelum-words\" class=\"verse-caelum-prompt-output italic\" hidden>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<button id=\"prompt-reset\" type=\"button\">Reset options</button> <button popovertarget=\"word-options\" popovertargetaction=\"hide\" type=\"button\">Done</button></div><div class=\"verse-caelum-prompt mt-4\"><div id=\"prompt\" class=\"verse-caelum-prompt-output italic\" aria-live=\"polite\">Generate a prompt.</div><div id=\"caelum-words\" class=\"verse-caelum-prompt-output italic\" hidden>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -94,7 +102,7 @@ func CaelumContent() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</div></div><div class=\"verse-caelum-actions\"><button id=\"again\" hx-get=\"/prompt\" hx-target=\"#prompt\" hx-swap=\"innerHTML\" class=\"verse-button\">Generate Prompt</button> <button id=\"prompt-editor\" hx-get=\"/editor\" hx-target=\"#screen\" hx-swap=\"innerHTML\" class=\"verse-button-secondary\">Open Editor</button> <button id=\"copy-words\" type=\"button\" class=\"verse-button-secondary\" hidden>Copy</button><div class=\"prompt-history\" hidden>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</div></div><div class=\"verse-caelum-actions\"><button id=\"again\" hx-get=\"/prompt\" hx-target=\"#prompt\" hx-swap=\"innerHTML\" class=\"verse-button\">Generate Prompt</button> <button id=\"prompt-editor\" hx-get=\"/editor\" hx-target=\"#screen\" hx-swap=\"innerHTML\" class=\"verse-button-secondary\">Open Editor</button> <button id=\"copy-words\" type=\"button\" class=\"verse-button-secondary\" hidden>Copy</button><div class=\"prompt-history\" hidden>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -102,7 +110,7 @@ func CaelumContent() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</div><span id=\"prompt-status\" role=\"status\"></span></div></section></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</div><span id=\"prompt-status\" role=\"status\"></span></div></section></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
