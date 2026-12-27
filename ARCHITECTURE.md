@@ -367,6 +367,18 @@ Focus:
 
 `Caelum` is the inspiration surface within Verse.
 
+`templ/caelum_sky.templ` renders the star buttons and ships the [bright star catalog](internal/sky/README.md)
+only with Caelum. `web/ts/sky.ts` projects the stars onto a canvas in the author shell.
+`web/ts/constellation.ts` positions nine independent controls and their SVG connections.
+The star buttons stay in place while the luminous centres move, so the original and centred
+targets both work. Switching views moves one generator panel between a native dialog and the
+inline surface. Leaving Caelum through HTMX disconnects the canvas, observers and event listeners.
+
+The authenticated author layout permits same-origin geolocation because an HTMX fragment
+inherits the permissions policy of the document that loaded it. Anonymous, guest and other
+responses retain the default denial. Only the location button requests a position. Coordinates
+are rounded to whole degrees in the browser and never sent to Verse or stored in the database.
+
 `internal/prompts/exercises.json` holds complete, original prompts grouped by type and tone.
 Go embeds the file for the Caelum screen and draws from its Concepts for the `/prompt`
 HTMX fallback. `web/ts/caelum.ts` enhances that screen from the persistent author navigation

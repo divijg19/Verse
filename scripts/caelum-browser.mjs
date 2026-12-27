@@ -22,8 +22,83 @@ try {
     await page.goto(root + "/caelum");
   }
   const click = (selector) => page.locator(selector).click();
-  const options = ".prompt-header button";
+  const options = ".prompt-header [popovertarget]";
   const prompt = () => page.textContent("#prompt");
+  const star = (kind) => `.prompt-star[data-kind="${kind}"]`;
+  const sky = "#caelum-sky";
+  const modal = "#prompt-dialog:modal";
+  await page.waitForSelector(sky);
+  assert.equal(await page.locator(".prompt-star").count(), 9);
+  await page.hover(star("Openings"));
+  await page.waitForSelector("#star-caption");
+  assert.equal(await page.textContent("#star-caption span"), "Openings");
+  await page.mouse.click(2, 2);
+  assert.ok(await page.isHidden("#star-choice"));
+  await page.hover(star("Concepts"));
+  await page.waitForSelector("#star-caption");
+  await click("#star-choice");
+  await page.waitForSelector(modal);
+  assert.equal(await page.textContent("#prompt-heading"), "Concepts");
+  const original = await prompt();
+  await click("#close-prompt");
+  await page.locator(star("Concepts")).focus();
+  await page.keyboard.press("ArrowRight");
+  assert.notEqual(
+    await page.evaluate(() => document.activeElement.dataset.kind),
+    "Concepts",
+  );
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(modal);
+  await click(options);
+  await page.selectOption("#prompt-type", "Revision");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(`${star("Revision")}:focus[aria-pressed=true]`);
+  await page.locator(star("Concepts")).press("Enter");
+  assert.equal(await prompt(), original);
+  await page.mouse.click(1, 1);
+  assert.ok(await page.isHidden("#prompt-dialog"));
+  await click("#sky-view");
+  assert.equal(await page.locator(sky).count(), 0);
+  assert.equal(await prompt(), original);
+  await click("#sky-view");
+  await page.waitForSelector("#star-caption");
+  assert.equal(await page.textContent("#star-caption span"), "Concepts");
+  await click("#sky-view");
+  await page.reload();
+  await page.waitForSelector("#simple-prompts #again");
+  await click("#sky-view");
+  await page.waitForSelector(sky);
+  await page
+    .context()
+    .setGeolocation({ latitude: 12.3456, longitude: -24.6789 });
+  await page
+    .context()
+    .grantPermissions(["geolocation", "clipboard-read", "clipboard-write"]);
+  await click("#sky-location");
+  await click("#locate-sky");
+  await page.waitForFunction(
+    () => document.querySelector("#sky-lat").value === "12",
+  );
+  assert.equal(await page.inputValue("#sky-lon"), "-25");
+  await page.fill("#sky-lat", "91");
+  await click("#apply-sky");
+  assert.ok(await page.locator("#sky-lat").evaluate((e) => !e.validity.valid));
+  await page.fill("#sky-lat", "-52.2");
+  await click("#apply-sky");
+  assert.equal(await page.inputValue("#sky-lat"), "-52");
+  await page.context().clearPermissions();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await click("#locate-sky");
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#location-status")
+      .textContent.includes("unavailable"),
+  );
+  assert.equal(await page.inputValue("#sky-lat"), "-52");
+  await click("#sky-settings [data-default]");
+  await click("#close-settings");
+  await page.locator(star("Concepts")).press("Enter");
   await click("#again");
   const initial = await prompt();
   assert.notEqual(initial, "Generate a prompt.");
@@ -70,6 +145,7 @@ try {
   const base = "[data-editor-base]";
   const ref = ".verse-editor-card .prompt-reference";
   await page.waitForSelector(ref);
+  assert.equal(await page.locator(sky).count(), 0);
   assert.equal(await page.textContent(ref + " p"), text);
   assert.equal(await page.inputValue(base), "");
   await page.fill(base, "Existing draft");
@@ -89,6 +165,8 @@ try {
   assert.equal(await page.locator(".prompt-reference").count(), 0);
   await page.keyboard.press("Escape");
   await page.locator('[hx-get="/caelum"]:visible').first().click();
+  await page.waitForSelector(sky);
+  await page.locator(star("Word sets")).press("Enter");
   await page.waitForSelector(".composition");
   assert.equal(await page.textContent(".composition"), text);
   for (const [width, height] of [
@@ -108,9 +186,32 @@ try {
     await page.keyboard.press("Escape");
     await click("#again");
   }
+  await page.keyboard.press("Escape");
+  const mobile = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 320, height: 568 },
+    reducedMotion: "reduce",
+    storageState: await page.context().storageState(),
+  });
+  const touch = await mobile.newPage();
+  touch.setDefaultTimeout(5000);
+  touch.on("pageerror", (error) => errors.push(error));
+  await touch.goto(root + "/caelum");
+  for (const kind of await touch
+    .locator(".prompt-star")
+    .evaluateAll((stars) => stars.map((star) => star.dataset.kind))) {
+    await touch.tap(star(kind));
+    assert.ok(await touch.isHidden("#prompt-dialog"));
+    assert.equal(await touch.textContent("#star-caption span"), kind);
+    await touch.tap("#star-choice");
+    assert.equal(await touch.textContent("#prompt-heading"), kind);
+    await touch.tap("#close-prompt");
+  }
+  await mobile.close();
   assert.deepEqual(errors, []);
   console.log(
-    "Caelum types, history, locks, copy, editor reference, Focus insertion, HTMX restoration and narrow viewports passed",
+    "Caelum sky, location, simple view, keyboard, touch, history, locks, copy, editor reference, Focus insertion and HTMX restoration passed",
   );
 } finally {
   await browser.close();

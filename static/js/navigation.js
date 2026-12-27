@@ -7,6 +7,7 @@
   // web/ts/activity_tools.ts
   var el = (id) => document.getElementById(id);
   var button = (id) => el(id);
+  var field = (id) => el(id);
   // internal/prompts/words.json
   var words_default = {
     Quiet: {
@@ -1278,12 +1279,433 @@
     return copied;
   }
 
+  // web/ts/sky.ts
+  var illustrative = { lat: 35, lon: 0 };
+  var place = illustrative;
+  var rad = Math.PI / 180;
+  function sidereal(time, longitude) {
+    const days = (time - Date.UTC(2000, 0, 1, 12)) / 86400000;
+    return (280.46061837 + 360.98564736629 * days + longitude) % 360;
+  }
+  function project(lat, meridian, ra, dec) {
+    const hour = (meridian - ra) * rad;
+    const equator = Math.cos(dec * rad) * Math.cos(hour);
+    const pole = Math.sin(dec * rad);
+    const up = Math.sin(lat * rad) * pole + Math.cos(lat * rad) * equator;
+    if (up < 0) return null;
+    return {
+      x: (Math.cos(dec * rad) * Math.sin(hour)) / (1 + up),
+      y:
+        (Math.sin(lat * rad) * equator - Math.cos(lat * rad) * pole) / (1 + up),
+    };
+  }
+  function draw(canvas, stars) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.scale(scale, scale);
+    const meridian = sidereal(Date.now(), place.lon);
+    const radius = Math.hypot(width, height) / 2;
+    for (let i = 0; i < stars.length; i += 3) {
+      const point = project(place.lat, meridian, stars[i], stars[i + 1]);
+      if (!point) continue;
+      const x = width / 2 + radius * point.x;
+      const y = height / 2 + radius * point.y;
+      if (x < 0 || x > width || y < 0 || y > height) continue;
+      const brightness = Math.min(1, (6.6 - stars[i + 2]) / 6);
+      ctx.fillStyle = i % 5 === 0 ? "#ffe3cb" : "#d6ddff";
+      ctx.globalAlpha = 0.18 + brightness * 0.8;
+      ctx.beginPath();
+      ctx.arc(x, y, 0.38 + brightness * brightness * 1.25, 0, Math.PI * 2);
+      ctx.fill();
+      if (brightness > 0.7) {
+        ctx.globalAlpha = 0.08;
+        ctx.beginPath();
+        ctx.arc(x, y, brightness * 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  function nightSky(stage) {
+    const canvas = document.createElement("canvas");
+    canvas.id = "caelum-sky";
+    canvas.setAttribute("aria-hidden", "true");
+    el("viewport").prepend(canvas);
+    const stars = stage.dataset.stars.trim().split(/[,\n]/).map(Number);
+    const paint = () => {
+      if (!document.hidden) draw(canvas, stars);
+    };
+    const observer = new ResizeObserver(paint);
+    observer.observe(canvas);
+    const timer = window.setInterval(paint, 60000);
+    document.addEventListener("visibilitychange", paint);
+    const settings = el("sky-settings");
+    const lat = field("sky-lat");
+    const lon = field("sky-lon");
+    const status = el("location-status");
+    const locate = button("locate-sky");
+    let request = 0;
+    function update() {
+      lat.value = String(place.lat);
+      lon.value = String(place.lon);
+      status.textContent = `${place === illustrative ? "Default sky" : "Current sky"}: ${place.lat}°, ${place.lon}°`;
+    }
+    function cancel() {
+      request++;
+      locate.disabled = false;
+    }
+    function apply(next) {
+      cancel();
+      place = next;
+      update();
+      paint();
+    }
+    button("sky-location").onclick = () => {
+      update();
+      settings.showModal();
+    };
+    button("close-settings").onclick = () => settings.close();
+    settings.onclose = cancel;
+    lat.oninput = lon.oninput = () => {
+      cancel();
+      status.textContent = "";
+    };
+    settings.querySelector("[data-default]").onclick = () =>
+      apply(illustrative);
+    button("apply-sky").onclick = () => {
+      if (!lat.reportValidity() || !lon.reportValidity()) return;
+      apply({
+        lat: Math.round(lat.valueAsNumber),
+        lon: Math.round(lon.valueAsNumber),
+      });
+    };
+    locate.onclick = () => {
+      const token = ++request;
+      locate.disabled = true;
+      status.textContent = "Finding your sky…";
+      function failed() {
+        if (token !== request) return;
+        cancel();
+        status.textContent =
+          "Location unavailable. Enter coordinates or keep the current sky.";
+      }
+      try {
+        navigator.geolocation.getCurrentPosition(
+          ({ coords }) => {
+            if (token !== request || !settings.open || !stage.isConnected)
+              return;
+            apply({
+              lat: Math.round(coords.latitude),
+              lon: Math.round(coords.longitude),
+            });
+          },
+          failed,
+          { enableHighAccuracy: false, timeout: 1e4 },
+        );
+      } catch {
+        failed();
+      }
+    };
+    return () => {
+      cancel();
+      settings.close();
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", paint);
+      clearInterval(timer);
+      canvas.remove();
+    };
+  }
+
+  // web/ts/constellation.ts
+  var positions = [
+    [0.53, 0.07],
+    [0.26, 0.21],
+    [0.085, 0.4],
+    [0.18, 0.69],
+    [0.405, 0.91],
+    [0.66, 0.8],
+    [0.9, 0.92],
+    [0.915, 0.46],
+    [0.81, 0.16],
+  ];
+  var edges = [
+    [0, 1],
+    [1, 2],
+    [1, 3],
+    [2, 3],
+    [3, 4],
+    [4, 5],
+    [5, 6],
+    [5, 7],
+    [7, 8],
+    [8, 0],
+  ];
+  var centre = { x: 0.5, y: 0.42 };
+  var preference = "verse.caelum.simple";
+  var simple = false;
+  function constellation(openPrompt) {
+    const root = el("caelum");
+    const stage = el("prompt-sky");
+    const panel = root.querySelector("[data-exercises]");
+    const dialog = el("prompt-dialog");
+    const view = button("sky-view");
+    const choice = button("star-choice");
+    const caption = el("star-caption");
+    const heading = el("prompt-heading");
+    const stars = [...stage.querySelectorAll(".prompt-star")];
+    const cores = stars.map((star) => star.querySelector(".star-core"));
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let selected = -1;
+    let opener = null;
+    let hover = 0;
+    let animation = 0;
+    let stopSky;
+    const lines = edges.map(([a, b]) => {
+      const line = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "line",
+      );
+      el("star-lines").append(line);
+      return { line, start: a, end: b };
+    });
+    const points = positions.map(([x, y]) => ({ x: Number(x), y: Number(y) }));
+    function paint() {
+      const { clientWidth: w, clientHeight: h } = stage;
+      for (const [i, p] of points.entries()) {
+        const [x, y] = positions[i];
+        cores[i].style.left = `${24 + (p.x - x) * w}px`;
+        cores[i].style.top = `${24 + (p.y - y) * h}px`;
+      }
+      for (const { line, start, end } of lines) {
+        line.setAttribute("x1", String(points[start].x * w));
+        line.setAttribute("y1", String(points[start].y * h));
+        line.setAttribute("x2", String(points[end].x * w));
+        line.setAttribute("y2", String(points[end].y * h));
+      }
+    }
+    const resize = new ResizeObserver(paint);
+    function select(index, immediate = false) {
+      clearTimeout(hover);
+      if (selected === index && !immediate) return;
+      selected = index;
+      cancelAnimationFrame(animation);
+      stage.toggleAttribute("data-selected", index >= 0);
+      el("star-guide").hidden = index >= 0 || simple;
+      stars.forEach((star, i) =>
+        star.setAttribute("aria-pressed", String(i === index)),
+      );
+      for (const { line, start, end } of lines)
+        line.classList.toggle("lit", start === index || end === index);
+      choice.hidden = index < 0;
+      caption.hidden = true;
+      const star = stars[index];
+      if (star) {
+        caption.querySelector("span").textContent = star.dataset.kind;
+        caption.querySelector("small").textContent = star.dataset.hint;
+        choice.setAttribute("aria-label", `Open ${star.dataset.kind}`);
+      }
+      const from = points.map((p) => ({ ...p }));
+      const start = performance.now();
+      function frame(now) {
+        const t =
+          immediate || reduced.matches
+            ? 1
+            : Math.min(1, Math.max(0, (now - start) / 540));
+        const progress = 1 - (1 - t) ** 3;
+        points.forEach((point, i) => {
+          const [x, y] = positions[i];
+          point.x =
+            from[i].x + ((i === index ? centre.x : x) - from[i].x) * progress;
+          point.y =
+            from[i].y + ((i === index ? centre.y : y) - from[i].y) * progress;
+        });
+        paint();
+        if (t < 1) animation = requestAnimationFrame(frame);
+        else caption.hidden = index < 0;
+      }
+      frame(start);
+    }
+    function activate(index) {
+      select(index, true);
+      openPrompt(stars[index].dataset.kind);
+      opener = document.activeElement;
+      dialog.showModal();
+      button("again").disabled
+        ? button("close-prompt").focus()
+        : button("again").focus();
+    }
+    const directions = {
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+    };
+    function neighbour(index, dx, dy) {
+      const [x, y] = positions[index];
+      let best = Infinity;
+      let next = index;
+      positions.forEach(([a, b], i) => {
+        const u = (a - x) * stage.clientWidth;
+        const v = (b - y) * stage.clientHeight;
+        const forward = u * dx + v * dy;
+        if (forward <= 0) return;
+        const score = (u * u + v * v) / forward;
+        if (score < best) {
+          best = score;
+          next = i;
+        }
+      });
+      stars[next].focus();
+    }
+    stars.forEach((star, i) => {
+      const [x, y] = positions[i];
+      star.style.left = `${100 * x}%`;
+      star.style.top = `${100 * y}%`;
+      star.dataset.side = x < 0.25 ? "left" : x > 0.75 ? "right" : "centre";
+      star.toggleAttribute("data-bottom", y > 0.7);
+      cores[i].style.animationDelay = `${-i * 1.7}s`;
+      star.onpointerenter = (event) => {
+        if (event.pointerType !== "mouse" || dialog.open) return;
+        clearTimeout(hover);
+        hover = window.setTimeout(() => select(i), 300);
+      };
+      star.onpointerleave = () => clearTimeout(hover);
+      star.onfocus = () => {
+        if (star.matches(":focus-visible") && star !== opener) select(i);
+      };
+      star.onkeydown = (event) => {
+        const direction = directions[event.key];
+        if (direction) {
+          event.preventDefault();
+          neighbour(i, ...direction);
+        }
+      };
+      star.onclick = (event) => {
+        if (event.detail === 0 || selected === i) activate(i);
+        else select(i);
+      };
+    });
+    choice.onclick = () => {
+      if (selected >= 0) activate(selected);
+    };
+    function outside(event) {
+      if (simple || root.querySelector("dialog[open]")) return;
+      if (event.target instanceof Element && !event.target.closest("button, a"))
+        select(-1);
+    }
+    document.addEventListener("pointerdown", outside);
+    function escape(event) {
+      if (
+        event.key === "Escape" &&
+        !root.querySelector("dialog[open]") &&
+        !simple
+      )
+        select(-1);
+    }
+    document.addEventListener("keydown", escape);
+    button("close-prompt").onclick = () => dialog.close();
+    dialog.onclose = () => {
+      if (dialog.open) return;
+      if (opener === document.activeElement && opener?.matches(".prompt-star"))
+        stars[selected]?.focus();
+      opener = null;
+    };
+    for (const modal of root.querySelectorAll("dialog")) {
+      modal.onclick = (event) => {
+        if (event.target !== modal) return;
+        const bounds = modal.getBoundingClientRect();
+        if (
+          event.clientX < bounds.left ||
+          event.clientX > bounds.right ||
+          event.clientY < bounds.top ||
+          event.clientY > bounds.bottom
+        )
+          modal.close();
+      };
+    }
+    function renderView(restore = false) {
+      root.toggleAttribute("data-sky", !simple);
+      stage.hidden =
+        button("sky-location").hidden =
+        button("close-prompt").hidden =
+          simple;
+      view.setAttribute(
+        "aria-label",
+        simple ? "Return to sky" : "Use simple view",
+      );
+      view.hidden = false;
+      const kind = el("prompt-type").value;
+      select(
+        restore && !simple
+          ? stars.findIndex((star) => star.dataset.kind === kind)
+          : -1,
+        true,
+      );
+      if (simple) {
+        resize.disconnect();
+        stopSky?.();
+        stopSky = undefined;
+        el("simple-prompts").append(panel);
+        heading.textContent = "Prompt";
+      } else {
+        dialog.append(panel);
+        resize.observe(stage);
+        stopSky = nightSky(stage);
+      }
+    }
+    try {
+      simple = localStorage.getItem(preference) === "true";
+    } catch {}
+    view.onclick = () => {
+      simple = !simple;
+      try {
+        localStorage.setItem(preference, String(simple));
+      } catch {}
+      renderView(true);
+    };
+    renderView();
+    return {
+      sync(kind) {
+        if (simple) return;
+        heading.textContent = kind;
+        if (dialog.open)
+          select(
+            stars.findIndex((star) => star.dataset.kind === kind),
+            true,
+          );
+      },
+      destroy() {
+        clearTimeout(hover);
+        cancelAnimationFrame(animation);
+        resize.disconnect();
+        stopSky?.();
+        document.removeEventListener("keydown", escape);
+        document.removeEventListener("pointerdown", outside);
+      },
+    };
+  }
+
   // web/ts/caelum.ts
   function session(catalog) {
     const next = exerciseDeck(catalog);
-    const history = historyOf();
+    const histories = new Map();
     return {
-      history,
+      get history() {
+        let history = histories.get(this.type);
+        if (!history) {
+          history = historyOf();
+          histories.set(this.type, history);
+        }
+        return history;
+      },
+      reset() {
+        histories.clear();
+        this.type = "Concepts";
+      },
       sets: wordSets(),
       type: "Concepts",
       generate(tone) {
@@ -1294,10 +1716,9 @@
           this.type === "Surprise me"
             ? types[Math.floor(Math.random() * types.length)]
             : this.type;
-        history.add({
-          type: this.type,
+        this.history.add({
           tone,
-          text: next(kind, tone, history.current?.text),
+          text: next(kind, tone, this.history.current?.text),
         });
       },
     };
@@ -1309,7 +1730,7 @@
     const output = el("prompt");
     const status = el("prompt-status");
     const copy = button("copy-words");
-    const { history } = state;
+    const sky = constellation(choose);
     let revision = 0;
     function changed() {
       revision++;
@@ -1324,8 +1745,10 @@
     });
     style.onchange = () => words.setStyle(style.value);
     const isSet = () => state.type === "Word sets";
-    const text = () => (isSet() ? words.text : history.current?.text);
+    const text = () => (isSet() ? words.text : state.history.current?.text);
     function render() {
+      const { history } = state;
+      sky.sync(state.type);
       changed();
       type.value = state.type;
       output.hidden = isSet();
@@ -1352,16 +1775,15 @@
     }
     function move(step) {
       if (isSet()) return words.move(step);
-      history.move(step);
-      state.type = history.current.type;
+      state.history.move(step);
       render();
     }
-    type.onchange = () => {
-      state.type = type.value;
-      if (isSet()) return render();
-      tone.value = "Any";
-      generate();
-    };
+    function choose(kind) {
+      state.type = kind;
+      if (!isSet() && !state.history.current) state.generate("Any");
+      render();
+    }
+    type.onchange = () => choose(type.value);
     tone.onchange = generate;
     again.addEventListener(
       "click",
@@ -1375,19 +1797,18 @@
     button("prompt-forward").onclick = () => move(1);
     button("prompt-reset").onclick = () => {
       words.reset();
-      state.type = "Concepts";
-      history.clear();
+      state.reset();
       render();
     };
     copy.onclick = async () => {
       const token = ++revision;
-      const ok = await copyText(text());
+      const ok = await copyText(text(), output.parentElement);
       if (token === revision)
         status.textContent = ok ? "Copied." : "Could not copy.";
     };
     document.querySelector('[popovertarget="word-options"]').hidden = false;
     render();
-    return text;
+    return { text, destroy: sky.destroy };
   }
   function showReference(text) {
     const refs = document.querySelectorAll(
@@ -1422,6 +1843,7 @@
     const pending = new WeakMap();
     function mount() {
       const panel = document.querySelector("[data-exercises]");
+      current?.destroy();
       current = undefined;
       if (!panel) return;
       state ??= session(JSON.parse(panel.dataset.exercises));
@@ -1430,7 +1852,7 @@
     mount();
     document.addEventListener("htmx:beforeRequest", ({ detail }) => {
       if (detail.elt?.id !== "prompt-editor" || !detail.xhr) return;
-      const text = current?.();
+      const text = current?.text();
       if (text) pending.set(detail.xhr, text);
     });
     document.addEventListener("htmx:afterSwap", ({ detail }) => {

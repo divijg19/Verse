@@ -57,6 +57,9 @@ func renderSurface(w http.ResponseWriter, r *http.Request, surface string, conte
 		return
 	}
 
+	// An HTMX visit to Caelum inherits the original author document's
+	// policy. Only the author shell may request a location, on explicit opt-in.
+	w.Header().Set("Permissions-Policy", "geolocation=(self), microphone=(), camera=()")
 	if err := views.Layout(surface, content).Render(ctx, &buf); err != nil {
 		fail500(w, r, "failed to render view", fmt.Errorf("render %s page: %w", surface, err))
 		return

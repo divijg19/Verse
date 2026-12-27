@@ -315,6 +315,25 @@ func TestSecurityHeadersPresent(t *testing.T) {
 	}
 }
 
+func TestLocationPolicyFollowsTheAuthorDocument(t *testing.T) {
+	srv := newTestServer(t)
+	for _, path := range []string{"/editor", "/caelum"} {
+		status, _, headers := get(t, srv.URL+path, nil)
+		if status != http.StatusOK || headers.Get("Permissions-Policy") != "geolocation=(self), microphone=(), camera=()" {
+			t.Errorf("%s: status %d, permissions %q", path, status, headers.Get("Permissions-Policy"))
+		}
+	}
+	for _, path := range []string{"/login", "/caelum"} {
+		anon := newAnonymousClient(t, srv)
+		anon.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		resp := doGet(t, anon, srv.URL+path)
+		resp.Body.Close()
+		if got := resp.Header.Get("Permissions-Policy"); got != "geolocation=(), microphone=(), camera=()" {
+			t.Errorf("anonymous %s: permissions %q", path, got)
+		}
+	}
+}
+
 func TestNoThirdPartyScriptOrigins(t *testing.T) {
 	connectTestDB(t)
 	truncatePoems(t)

@@ -2,12 +2,27 @@ import { button, el } from "./activity_tools";
 import { bindWords, wordSets } from "./inkling";
 import { exerciseDeck, historyOf, type Catalog, type Style } from "./prompts";
 import { copyText } from "./share_card";
+import { constellation } from "./constellation";
 
 function session(catalog: Catalog) {
   const next = exerciseDeck(catalog);
-  const history = historyOf<{ type: string; tone: string; text: string }>();
+  const histories = new Map<
+    string,
+    ReturnType<typeof historyOf<{ tone: string; text: string }>>
+  >();
   return {
-    history,
+    get history() {
+      let history = histories.get(this.type);
+      if (!history) {
+        history = historyOf<{ tone: string; text: string }>();
+        histories.set(this.type, history);
+      }
+      return history;
+    },
+    reset() {
+      histories.clear();
+      this.type = "Concepts";
+    },
     sets: wordSets(),
     type: "Concepts",
     generate(tone: string) {
@@ -16,10 +31,9 @@ function session(catalog: Catalog) {
         this.type === "Surprise me"
           ? types[Math.floor(Math.random() * types.length)]!
           : this.type;
-      history.add({
-        type: this.type,
+      this.history.add({
         tone,
-        text: next(kind, tone, history.current?.text),
+        text: next(kind, tone, this.history.current?.text),
       });
     },
   };
@@ -32,7 +46,7 @@ function bindCaelum(state: ReturnType<typeof session>) {
   const output = el("prompt");
   const status = el("prompt-status");
   const copy = button("copy-words");
-  const { history } = state;
+  const sky = constellation(choose);
   let revision = 0;
   function changed() {
     revision++;
@@ -47,8 +61,10 @@ function bindCaelum(state: ReturnType<typeof session>) {
   });
   style.onchange = () => words.setStyle(style.value as Style);
   const isSet = () => state.type === "Word sets";
-  const text = () => (isSet() ? words.text : history.current?.text);
+  const text = () => (isSet() ? words.text : state.history.current?.text);
   function render() {
+    const { history } = state;
+    sky.sync(state.type);
     changed();
     type.value = state.type;
     output.hidden = isSet();
@@ -75,16 +91,15 @@ function bindCaelum(state: ReturnType<typeof session>) {
   }
   function move(step: number) {
     if (isSet()) return words.move(step);
-    history.move(step);
-    state.type = history.current!.type;
+    state.history.move(step);
     render();
   }
-  type.onchange = () => {
-    state.type = type.value;
-    if (isSet()) return render();
-    tone.value = "Any";
-    generate();
-  };
+  function choose(kind: string) {
+    state.type = kind;
+    if (!isSet() && !state.history.current) state.generate("Any");
+    render();
+  }
+  type.onchange = () => choose(type.value);
   tone.onchange = generate;
   // The original HTMX action remains available if enhancement fails.
   again.addEventListener(
@@ -99,13 +114,12 @@ function bindCaelum(state: ReturnType<typeof session>) {
   button("prompt-forward").onclick = () => move(1);
   button("prompt-reset").onclick = () => {
     words.reset();
-    state.type = "Concepts";
-    history.clear();
+    state.reset();
     render();
   };
   copy.onclick = async () => {
     const token = ++revision;
-    const ok = await copyText(text()!);
+    const ok = await copyText(text()!, output.parentElement!);
     if (token === revision)
       status.textContent = ok ? "Copied." : "Could not copy.";
   };
@@ -113,7 +127,7 @@ function bindCaelum(state: ReturnType<typeof session>) {
     '[popovertarget="word-options"]',
   )!.hidden = false;
   render();
-  return text;
+  return { text, destroy: sky.destroy };
 }
 
 function showReference(text: string) {
@@ -148,10 +162,11 @@ function showReference(text: string) {
 /** Navigation survives HTMX swaps; the reference belongs only to the matching request. */
 export function initCaelum() {
   let state: ReturnType<typeof session> | undefined;
-  let current: (() => string | undefined) | undefined;
+  let current: ReturnType<typeof bindCaelum> | undefined;
   const pending = new WeakMap<XMLHttpRequest, string>();
   function mount() {
     const panel = document.querySelector<HTMLElement>("[data-exercises]");
+    current?.destroy();
     current = undefined;
     if (!panel) return;
     state ??= session(JSON.parse(panel.dataset.exercises!));
@@ -160,7 +175,7 @@ export function initCaelum() {
   mount();
   document.addEventListener("htmx:beforeRequest", ({ detail }) => {
     if (detail.elt?.id !== "prompt-editor" || !detail.xhr) return;
-    const text = current?.();
+    const text = current?.text();
     if (text) pending.set(detail.xhr, text);
   });
   document.addEventListener("htmx:afterSwap", ({ detail }) => {

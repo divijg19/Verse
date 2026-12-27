@@ -3,9 +3,10 @@ package templ
 import "github.com/divijg19/Verse/internal/prompts"
 
 templ CaelumContent() {
-	<div class="space-y-4">
+	<div id="caelum">
+		@caelumSky()
 		<style>
-			.verse-caelum-panel [hidden] { display: none !important; }
+			#caelum [hidden] { display: none !important; }
 			.verse-caelum-panel :is(.prompt-choice, .word-row, .word-row label, .prompt-header) {
 				display: flex;
 				align-items: center;
@@ -120,16 +121,18 @@ templ CaelumContent() {
 			}
 			#prompt-status:not(:empty) { font-size: .85rem; color: #d8b4fe; }
 		</style>
+		<div id="simple-prompts">
 		<section class="verse-caelum-panel verse-panel" data-exercises={ prompts.Catalog() }>
 			<div class="prompt-header">
-				<p class="verse-eyebrow">Prompt</p>
+				<p class="verse-eyebrow" id="prompt-heading">Prompt</p>
 				<button type="button" popovertarget="word-options" hidden>Options ▾</button>
+				<button type="button" id="close-prompt" aria-label="Close prompt" hidden>×</button>
 			</div>
 			<div id="word-options" popover="auto">
 				<label class="prompt-choice">Prompt
 					<select id="prompt-type">
-						for _, kind := range []string{"Surprise me", "Concepts", "Openings", "Observations", "Questions", "Exercises", "Constraints", "Revision", "Word sets"} {
-							<option selected?={ kind == "Concepts" }>{ kind }</option>
+						for _, star := range promptStars {
+							<option selected?={ star.name == "Concepts" }>{ star.name }</option>
 						}
 					</select>
 				</label>
@@ -170,5 +173,6 @@ templ CaelumContent() {
 				<span id="prompt-status" role="status"></span>
 			</div>
 		</section>
+		</div>
 	</div>
 }
