@@ -27,7 +27,8 @@ func TestMountedReaderUsesCanonicalURLsAndRootArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, needles := range map[string][]string{
-		"index.html":         {`href="/verse/archive"`, `href="/verse/assets/`, `rel="canonical" href="` + base + `"`, `href="https://divijganjoo.me/arcadia"`},
+		"index.html":         {`href="/verse/archive"`, `href="/verse/cosmos"`, `href="/verse/assets/`, `rel="canonical" href="` + base + `"`, `href="https://divijganjoo.me/arcadia"`},
+		"cosmos/index.html":  {`href="/verse"`, `src="/verse/assets/cosmos.`, `href="/verse/assets/cosmos.`, `The Universe`, `rel="canonical" href="` + base + `/cosmos"`},
 		"404.html":           {`href="/verse"`, `href="/verse/assets/`},
 		"archive/index.html": {`href="/verse` + work.Path + `"`, `href="/verse/share"`, `href="/verse/feed.xml"`, `src="/verse/assets/`},
 		"share/index.html":   {`data-work-path="/verse` + work.Path + `"`, `href="/verse/archive"`, `rel="canonical" href="` + base + `/share"`},

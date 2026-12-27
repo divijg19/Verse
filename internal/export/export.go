@@ -7,9 +7,9 @@
 package export
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"time"
 
@@ -95,13 +95,7 @@ type JSON struct{}
 
 // Write encodes the document.
 //
-// HTML escaping is disabled, and it has to be. encoding/json escapes <, > and & by default so that
-// its output can be embedded in HTML; that is not what this file is for, and a poem containing those
-// characters would otherwise come back as < sequences. Since the whole point of this format is to
-// reproduce the work exactly, the encoder is configured rather than left on its default.
-//
-// bytes.Buffer is used because Encoder appends a trailing newline, and MarshalIndent is not
-// available with the escaping turned off.
+// Preserve literal HTML, escaped JS separators, two-space indentation and null nil slices.
 //
 // Every instant is rendered in UTC, and the reason is specific to migration 006. Before it,
 // created_at was a zone-less timestamp, which pgx decodes as UTC, so the file always carried a "Z".
@@ -117,14 +111,7 @@ type JSON struct{}
 func (JSON) Write(d Document) ([]byte, error) {
 	normalised := d.normalisedToUTC()
 
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(normalised); err != nil {
-		return nil, err
-	}
-	return bytes.TrimRight(buf.Bytes(), "\n"), nil
+	return json.Marshal(normalised, jsontext.WithIndent("  "), jsontext.EscapeForJS(true), json.FormatNilSliceAsNull(true))
 }
 
 // normalisedToUTC returns a copy of the document with every timestamp expressed in UTC.

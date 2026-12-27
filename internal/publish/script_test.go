@@ -17,7 +17,7 @@ func TestOnlyPublishedAssetsAreImmutable(t *testing.T) {
 			t.Fatal(err)
 		}
 		headers := string(files["_headers"])
-		if strings.Count(headers, "immutable") != 3 || !strings.Contains(headers, "frame-ancestors 'none'") {
+		if strings.Count(headers, "immutable") != 5 || !strings.Contains(headers, "frame-ancestors 'none'") {
 			t.Fatalf("unexpected delivery rules: %s", headers)
 		}
 		for name := range files {
@@ -35,7 +35,7 @@ func TestReaderAssetIntegrity(t *testing.T) {
 	}
 	var style string
 	for name := range base {
-		if strings.HasSuffix(name, ".css") {
+		if strings.HasPrefix(name, "assets/public.") && strings.HasSuffix(name, ".css") {
 			style = name
 		}
 	}
@@ -66,6 +66,26 @@ func TestReaderAssetIntegrity(t *testing.T) {
 				t.Fatal("validation accepted altered reader assets")
 			}
 		})
+	}
+}
+
+func TestCosmosAssetsAreIsolated(t *testing.T) {
+	base, err := publish.Render(nil, testOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range base {
+		if !strings.HasPrefix(name, "assets/cosmos.") {
+			continue
+		}
+		if bytes.Contains(base["index.html"], []byte(name)) || !bytes.Contains(base["cosmos/index.html"], []byte(name)) {
+			t.Fatalf("wrong page for %s", name)
+		}
+		files := copyFiles(base)
+		files[name] = []byte("changed")
+		if publish.Validate(files, "https://verse.test") == nil {
+			t.Fatalf("accepted altered %s", name)
+		}
 	}
 }
 
@@ -106,7 +126,7 @@ func TestReaderLoadsOneScriptPerPage(t *testing.T) {
 		name string
 		want int
 	}{
-		{"index.html", 1}, {"404.html", 1}, {"archive/index.html", 1}, {"share/index.html", 1},
+		{"index.html", 1}, {"404.html", 1}, {"archive/index.html", 1}, {"share/index.html", 1}, {"cosmos/index.html", 1},
 		{strings.TrimPrefix(sampleWorks()[0].Path, "/") + "/index.html", 1},
 	} {
 		if body, ok := files[page.name]; !ok || strings.Count(string(body), "<script") != page.want {

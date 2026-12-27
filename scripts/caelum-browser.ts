@@ -1,15 +1,13 @@
-// Run with the same external Playwright installation as reader-browser.mjs.
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-const { chromium } = createRequire(import.meta.url)("playwright-core");
+import { launch } from "./browser";
 const root = process.argv[2] ?? "http://localhost:8080";
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+const browser = await launch(root);
 try {
   const page = await browser.newPage({
     permissions: ["clipboard-read", "clipboard-write"],
   });
   page.setDefaultTimeout(5000);
-  const errors = [];
+  const errors: Error[] = [];
   page.on("pageerror", (error) => errors.push(error));
   await page.goto(root + "/caelum");
   if (new URL(page.url()).pathname === "/login") {
@@ -21,10 +19,10 @@ try {
     ]);
     await page.goto(root + "/caelum");
   }
-  const click = (selector) => page.locator(selector).click();
+  const click = (selector: string) => page.locator(selector).click();
   const options = ".prompt-header [popovertarget]";
   const prompt = () => page.textContent("#prompt");
-  const star = (kind) => `.prompt-star[data-kind="${kind}"]`;
+  const star = (kind: string) => `.prompt-star[data-kind="${kind}"]`;
   const sky = "#caelum-sky";
   const modal = "#prompt-dialog:modal";
   await page.waitForSelector(sky);
@@ -44,7 +42,9 @@ try {
   await page.locator(star("Concepts")).focus();
   await page.keyboard.press("ArrowRight");
   assert.notEqual(
-    await page.evaluate(() => document.activeElement.dataset.kind),
+    await page.evaluate(() =>
+      document.activeElement?.getAttribute("data-kind"),
+    ),
     "Concepts",
   );
   await page.keyboard.press("Enter");
@@ -78,12 +78,16 @@ try {
   await click("#sky-location");
   await click("#locate-sky");
   await page.waitForFunction(
-    () => document.querySelector("#sky-lat").value === "12",
+    () => document.querySelector<HTMLInputElement>("#sky-lat")?.value === "12",
   );
   assert.equal(await page.inputValue("#sky-lon"), "-25");
   await page.fill("#sky-lat", "91");
   await click("#apply-sky");
-  assert.ok(await page.locator("#sky-lat").evaluate((e) => !e.validity.valid));
+  assert.ok(
+    await page
+      .locator("#sky-lat")
+      .evaluate((e) => e instanceof HTMLInputElement && !e.validity.valid),
+  );
   await page.fill("#sky-lat", "-52.2");
   await click("#apply-sky");
   assert.equal(await page.inputValue("#sky-lat"), "-52");
@@ -93,7 +97,7 @@ try {
   await page.waitForFunction(() =>
     document
       .querySelector("#location-status")
-      .textContent.includes("unavailable"),
+      ?.textContent.includes("unavailable"),
   );
   assert.equal(await page.inputValue("#sky-lat"), "-52");
   await click("#sky-settings [data-default]");
@@ -138,7 +142,7 @@ try {
   const text = await page.textContent(".composition");
   await click("#copy-words");
   await page.waitForFunction(
-    () => document.querySelector("#prompt-status").textContent === "Copied.",
+    () => document.querySelector("#prompt-status")?.textContent === "Copied.",
   );
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text);
   await click("#prompt-editor");
@@ -151,9 +155,9 @@ try {
   await page.fill(base, "Existing draft");
   assert.deepEqual(
     await page.evaluate(() =>
-      new FormData(document.querySelector(".verse-editor-root-frame")).getAll(
-        "content",
-      ),
+      new FormData(
+        document.querySelector<HTMLFormElement>(".verse-editor-root-frame")!,
+      ).getAll("content"),
     ),
     ["Existing draft"],
   );
@@ -173,12 +177,13 @@ try {
     [390, 844],
     [844, 390],
     [320, 568],
-  ]) {
+  ] as const) {
     await page.setViewportSize({ width, height });
     await click(options);
     const bounds = await page.locator("#word-options").boundingBox();
     assert.ok(
-      bounds.x >= 0 &&
+      bounds &&
+        bounds.x >= 0 &&
         bounds.y >= 0 &&
         bounds.x + bounds.width <= width + 1 &&
         bounds.y + bounds.height <= height + 1,
@@ -200,7 +205,7 @@ try {
   await touch.goto(root + "/caelum");
   for (const kind of await touch
     .locator(".prompt-star")
-    .evaluateAll((stars) => stars.map((star) => star.dataset.kind))) {
+    .evaluateAll((stars) => stars.map((star) => star.dataset.kind!))) {
     await touch.tap(star(kind));
     assert.ok(await touch.isHidden("#prompt-dialog"));
     assert.equal(await touch.textContent("#star-caption span"), kind);

@@ -1,7 +1,8 @@
 package publish
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 
 	publictempl "github.com/divijg19/Verse/templ"
 )
@@ -42,7 +43,8 @@ func searchJSON(site publictempl.PublicSite) ([]byte, error) {
 		})
 	}
 
-	body, err := json.MarshalIndent(searchIndex{Version: searchIndexVersion, Entries: entries}, "", "  ")
+	body, err := json.Marshal(searchIndex{Version: searchIndexVersion, Entries: entries},
+		jsontext.WithIndent("  "), jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true))
 	if err != nil {
 		return nil, err
 	}

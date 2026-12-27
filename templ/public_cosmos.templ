@@ -1,0 +1,63 @@
+package templ
+
+templ PublicCosmos(site PublicSite) {
+	@PublicLayout(site, PublicPageCosmos, "/cosmos", "", "Cosmos — "+site.Title, "Explore a spiral galaxy, its stars and their worlds.", "", cosmosBody(site))
+}
+
+templ cosmosBody(site PublicSite) {
+	<main id="cosmos">
+		<canvas aria-hidden="true"></canvas>
+		<header>
+			<div class="mark">
+				<svg viewBox="0 0 48 48" aria-hidden="true">
+					<circle cx="24" cy="24" r="14"/>
+					<ellipse cx="24" cy="24" rx="23" ry="6" transform="rotate(-33 24 24)"/>
+					<path fill="currentColor" d="M24 15l2 7 6 2-6 2-2 7-2-7-6-2 6-2z"/>
+				</svg>
+				Cosmos
+			</div>
+			<div class="tools" hidden>
+				<button id="motion" aria-label="Pause motion" title="Pause motion">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>
+				</button>
+				<button id="help" aria-label="Explorer guide" title="Explorer guide" aria-haspopup="dialog">?</button>
+			</div>
+		</header>
+		<section aria-live="polite">
+			<div id="level">✧</div>
+			<h1>The Universe</h1>
+		</section>
+		<div id="objects" role="group" aria-label="Celestial objects"></div>
+		<button id="explore" hidden>Explore <span aria-hidden="true">↗</span></button>
+		<noscript>Enable JavaScript to explore the galaxy.</noscript>
+		<div id="detail" hidden>
+			<p></p>
+			if len(site.Works)>0 {
+				<a id="poem" href={ site.Path("/archive") }></a>
+				<template>
+					for _, work := range site.Works[:min(len(site.Works), 9)] {
+						<a href={ site.Path(work.Path) }>{ work.Title }</a>
+					}
+				</template>
+			}
+		</div>
+		<footer>
+			<button id="back" hidden><span aria-hidden="true">←</span> Back</button>
+			<a class="home" href={ site.Path("/") }><span aria-hidden="true"></span>Home</a>
+			<div id="zoom" hidden>
+				<button aria-label="Zoom out">−</button>
+				<button aria-label="Reset view" title="Reset view">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg>
+				</button>
+				<button aria-label="Zoom in">+</button>
+			</div>
+		</footer>
+		<dialog aria-labelledby="guide-title">
+			<h2 id="guide-title">Explorer guide</h2>
+			<p>Select a star to visit its system, then choose a world to see it up close. These skies are imaginary.</p>
+			<p>Drag or use the arrow keys to orbit. Pinch, scroll or press + and − to zoom. Press 0 to reset the view.</p>
+			<p>Tab between objects and press Enter to visit. Escape takes you back one level.</p>
+			<form method="dialog"><button>Close</button></form>
+		</dialog>
+	</main>
+}

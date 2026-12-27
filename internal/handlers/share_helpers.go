@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"log"
 	"net/http"
 	"net/url"
@@ -23,7 +24,7 @@ import (
 func writeJSONNoStore(w http.ResponseWriter, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := json.NewEncoder(w).Encode(value); err != nil {
+	if err := writeResponse(w, value); err != nil {
 		log.Printf("write the JSON response: %v", err)
 	}
 }
@@ -78,4 +79,14 @@ func linkState(revoked, expired, published, recoverable bool) templ.LinkState {
 	default:
 		return templ.LinkStateActive
 	}
+}
+
+// Preserve existing API field omission, escaping and newline framing.
+func writeResponse(w http.ResponseWriter, value any) error {
+	body, err := jsonv2.Marshal(value, json.DefaultOptionsV1())
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(append(body, '\n'))
+	return err
 }

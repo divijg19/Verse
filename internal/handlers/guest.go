@@ -3,7 +3,6 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -277,7 +276,7 @@ func writeGuestJSONError(w http.ResponseWriter, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(struct {
+	if err := writeResponse(w, struct {
 		Error string `json:"error"`
 	}{Error: message}); err != nil {
 		log.Printf("write the guest error response: %v", err)

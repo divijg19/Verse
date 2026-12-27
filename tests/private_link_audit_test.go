@@ -634,12 +634,14 @@ func TestTSGuardFailsOnAStrayJavaScriptFile(t *testing.T) {
   { source: "web/ts/five.ts", output: "static/js/five.js" },
   { source: "web/ts/six.ts", output: "static/js/six.js" },
   { source: "web/ts/seven.ts", output: "internal/publish/assets/activities.js" },
+  { source: "web/ts/eight.ts", output: "internal/publish/assets/cosmos.js" },
 ];`
 	write("scripts/build_js.ts", manifest)
 	for _, path := range []string{
 		"web/ts/one.ts", "web/ts/two.ts", "web/ts/three.ts", "web/ts/four.ts", "web/ts/five.ts", "web/ts/six.ts",
 		"static/js/one.js", "static/js/two.js", "static/js/three.js", "static/js/five.js", "static/js/six.js",
 		"internal/publish/assets/public.js", "web/ts/seven.ts", "internal/publish/assets/activities.js",
+		"web/ts/eight.ts", "internal/publish/assets/cosmos.js",
 	} {
 		write(path, "// fixture")
 	}

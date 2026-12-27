@@ -1,11 +1,9 @@
 // Optional end-to-end check for a locally served default fixture. See RUNNING.md.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-const { chromium } = createRequire(import.meta.url)("playwright-core");
+import { launch } from "./browser";
 const root = process.argv[2] ?? "http://localhost:4000";
-assert.ok(["localhost", "127.0.0.1"].includes(new URL(root).hostname));
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+const browser = await launch(root);
 async function checkRecovery() {
   const page = await browser.newPage();
   const key = "verse.reader.draft";
@@ -21,7 +19,7 @@ async function checkRecovery() {
   };
   await page.goto(root);
   await page.evaluate(
-    ([key, original]) => {
+    ({ key, original }) => {
       localStorage.setItem(key, original);
       sessionStorage.setItem(key, "{invalid");
       const set = Storage.prototype.setItem;
@@ -31,7 +29,7 @@ async function checkRecovery() {
         set.call(this, k, v);
       };
     },
-    [key, original],
+    { key, original },
   );
   await write();
   await page.click("[popovertarget=draft-settings]");
@@ -41,7 +39,7 @@ async function checkRecovery() {
     await page.evaluate((k) => localStorage.getItem(k), key),
     original,
   );
-  assert.match(await page.textContent("#storage-note"), /Unable to change/);
+  assert.match((await page.textContent("#storage-note"))!, /Unable to change/);
   await page.reload();
   await write();
   await page.click("[popovertarget=draft-settings]");
@@ -56,7 +54,7 @@ async function checkRecovery() {
   assert.ok(await page.isChecked("#persist"));
   page.once("dialog", (d) => d.accept());
   await page.click("#clear-draft");
-  assert.match(await page.textContent("#storage-note"), /Could not clear/);
+  assert.match((await page.textContent("#storage-note"))!, /Could not clear/);
   assert.equal(await page.inputValue("#draft-body"), "Keep this poem");
   await page.reload();
   await write();
@@ -153,7 +151,7 @@ async function checkLongCard() {
   assert.ok(measures > 0 && measures < 1000, `measured ${measures} fragments`);
   assert.ok(drawn.includes("Excerpt"));
   assert.ok(
-    drawn.every((line) => line === "Excerpt" || !line.replaceAll("👩🏽‍🌾", "")),
+    drawn.every((line) => line === "Excerpt" || !line.split("👩🏽‍🌾").join("")),
   );
   await page.click("[popovertarget=lines]");
   await page.fill("#first", "2");
@@ -175,18 +173,18 @@ try {
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
-  const requests = [],
-    errors = [];
+  const requests: string[] = [],
+    errors: Error[] = [];
   page.on("request", (r) => requests.push(r.url()));
   page.on("pageerror", (e) => errors.push(e));
-  const click = (s) => page.locator(s).click();
-  const mode = (value) => click(`[name=mode][value=${value}]+span`);
-  const menu = async (id) => {
+  const click = (s: string) => page.locator(s).click();
+  const mode = (value: string) => click(`[name=mode][value=${value}]+span`);
+  const menu = async (id: string) => {
     await click(`[popovertarget=${id}]:not([popovertargetaction=hide])`);
     await visible(`#${id}:popover-open`);
     const differences = await page.evaluate((id) => {
       const trigger = document.querySelector(`[popovertarget=${id}]`);
-      const typography = (el) => {
+      const typography = (el: Element) => {
         const style = getComputedStyle(el);
         return [
           style.fontFamily,
@@ -197,6 +195,7 @@ try {
           style.lineHeight,
         ].join("/");
       };
+      if (!trigger) throw new Error(`Missing trigger for ${id}`);
       return [
         ...document.querySelectorAll(
           `#${id}[data-menu] :is(a,button,.segments span), #${id}:is(#type) .segments span`,
@@ -207,8 +206,8 @@ try {
     }, id);
     assert.deepEqual(differences, [], id);
   };
-  const key = (k) => page.keyboard.press(k);
-  const visible = (s) => page.locator(s).waitFor();
+  const key = (k: string) => page.keyboard.press(k);
+  const visible = (s: string) => page.locator(s).waitFor();
   const fit = async () =>
     assert.deepEqual(
       await page.evaluate(() => {
@@ -217,7 +216,7 @@ try {
           doc.scrollHeight - innerHeight,
           doc.scrollWidth - innerWidth,
           scrollY,
-          document.querySelector(".public-shell").scrollWidth - innerWidth > 1,
+          document.querySelector(".public-shell")!.scrollWidth - innerWidth > 1,
         ];
       }),
       [0, 0, 0, false],
@@ -234,7 +233,7 @@ try {
   await key("Tab");
   await key("Escape");
   assert.equal(
-    await page.evaluate(() => document.activeElement.className),
+    await page.evaluate(() => document.activeElement?.className),
     "brand-pill",
   );
   await menu("portfolio-switcher");
@@ -252,7 +251,7 @@ try {
   await visible("#about-experiences");
   await key("Escape");
   assert.equal(
-    await page.evaluate(() => document.activeElement.className),
+    await page.evaluate(() => document.activeElement?.className),
     "opening",
   );
   await click(".opening");
@@ -308,12 +307,12 @@ try {
     "Lock · 3",
   );
   const fragments = await page.textContent(".composition");
-  assert.equal(fragments.split("\n")[0], custom);
+  assert.equal(fragments!.split("\n")[0], custom);
   await key("Escape");
   await menu("word-options");
   await click("#copy-words");
   await page.waitForFunction(
-    () => document.querySelector("#activity-status").textContent === "Copied.",
+    () => document.querySelector("#activity-status")?.textContent === "Copied.",
   );
   assert.equal(
     await page.evaluate(() => navigator.clipboard.readText()),
@@ -383,13 +382,13 @@ try {
   await menu("draft-export");
   await click("#copy-draft");
   await page.waitForFunction(
-    () => document.querySelector("#activity-status").textContent === "Copied.",
+    () => document.querySelector("#activity-status")?.textContent === "Copied.",
   );
   assert.equal(
     await page.evaluate(() => navigator.clipboard.readText()),
     expected,
   );
-  const download = async (selector) => {
+  const download = async (selector: string) => {
     const file = page.waitForEvent("download");
     await click(selector);
     return readFile(await (await file).path());
@@ -404,14 +403,16 @@ try {
     await click(`[name=shape][value="${height}"]+span`);
     await key("Escape");
     assert.equal(
-      await page.locator("canvas").evaluate((e) => e.height),
+      await page
+        .locator("canvas")
+        .evaluate((e) => (e as HTMLCanvasElement).height),
       height,
     );
   }
   await menu("lines");
   await page.fill("#last", "1");
   await key("Escape");
-  assert.match(await page.textContent("figcaption"), /Excerpt/);
+  assert.match((await page.textContent("figcaption"))!, /Excerpt/);
   await menu("export-card");
   const png = await download("[data-share-action=card]");
   assert.equal(png.readUInt32BE(16), 1200);
@@ -422,7 +423,7 @@ try {
     requests.slice(outgoing).every((url) => url.endsWith("/__verse/revision")),
   );
   assert.equal(
-    await page.evaluate(() => localStorage.getItem("verse.reader.draft")),
+    await page.evaluate(() => localStorage.getItem("verse.reader.draft")!),
     null,
   );
   await page.reload();
@@ -459,7 +460,7 @@ try {
     await second.evaluate(
       () =>
         !localStorage.getItem("verse.reader.draft") &&
-        JSON.parse(sessionStorage.getItem("verse.reader.draft")).body ===
+        JSON.parse(sessionStorage.getItem("verse.reader.draft")!).body ===
           "Other tab",
     ),
   );
@@ -493,14 +494,14 @@ try {
   );
   for (let attempt = 0; attempt < daily.length; attempt++) {
     await click("#hint");
-    const hint = await page.textContent("#answer");
+    const hint = (await page.textContent("#answer"))!;
     if (hint === "All lines are in place.") break;
     const target = await page.locator("#puzzle button").allTextContents();
     // A daily shuffle may already have one or more lines in the right place.
     const match = /^Line (\d+): (.*)$/u.exec(hint);
     assert.ok(match, hint);
     const i = Number(match[1]) - 1;
-    const j = target.indexOf(match[2], i + 1);
+    const j = target.indexOf(match[2]!, i + 1);
     assert.ok(j > i, hint);
     await click(`#puzzle button:nth-child(${i + 1})`);
     await click(`#puzzle button:nth-child(${j + 1})`);
@@ -510,14 +511,14 @@ try {
   await click("[value=missing]+span");
   await click("#puzzle button:first-child");
   await visible("#original");
-  assert.ok((await page.getAttribute("#original", "href")).includes("/w/"));
+  assert.ok((await page.getAttribute("#original", "href"))?.includes("/w/"));
   for (const [width, height] of [
     [320, 568],
     [390, 844],
     [844, 390],
     [1280, 720],
     [1440, 900],
-  ]) {
+  ] as const) {
     await page.setViewportSize({ width, height });
     await click("#return-home");
     await click(".opening");
@@ -525,7 +526,8 @@ try {
     await visible("#about-stack");
     const bounds = await page.locator("#about").boundingBox();
     assert.ok(
-      bounds.x >= 0 &&
+      bounds &&
+        bounds.x >= 0 &&
         bounds.y >= 0 &&
         bounds.x + bounds.width <= width + 1 &&
         bounds.y + bounds.height <= height + 1,
@@ -535,7 +537,7 @@ try {
       page.evaluate(() =>
         [".modes", ".work-grid"].map(
           (selector) =>
-            document.querySelector(selector).getBoundingClientRect().top,
+            document.querySelector(selector)!.getBoundingClientRect().top,
         ),
       );
     const baseline = await anchors();
@@ -554,13 +556,18 @@ try {
           const tops = await page
             .locator("#word-tools .cluster>button")
             .evaluateAll((buttons) =>
-              buttons.map((button) => button.offsetTop),
+              buttons.map((button) => (button as HTMLElement).offsetTop),
             );
           assert.equal(new Set(tops.slice(0, 3)).size, 1);
-          assert.ok(tops[3] > tops[0] && tops[3] === tops[4]);
+          assert.ok(
+            tops.length >= 5 && tops[3]! > tops[0]! && tops[3] === tops[4],
+          );
         }
         // Compare layout positions independently of the one-pixel hover lift.
-        const top = () => page.locator(selector).evaluate((el) => el.offsetTop);
+        const top = () =>
+          page
+            .locator(selector)
+            .evaluate((el) => (el as HTMLElement).offsetTop);
         const initial = await top();
         for (let j = 0; j < 4; j++) {
           await click(selector);
@@ -589,7 +596,9 @@ try {
   await visible(".work-colophon #another");
   const homeLink = async () =>
     assert.equal(
-      await page.locator(".public-rail--left a").evaluate((a) => a.href),
+      await page
+        .locator(".public-rail--left a")
+        .evaluate((a) => (a as HTMLAnchorElement).href),
       new URL(root).href,
     );
   await homeLink();
@@ -599,7 +608,9 @@ try {
   await visible("canvas");
   await homeLink();
   assert.equal(
-    await page.locator(".public-rail--bottom a").evaluate((a) => a.href),
+    await page
+      .locator(".public-rail--bottom a")
+      .evaluate((a) => (a as HTMLAnchorElement).href),
     root + "/archive",
   );
   assert.equal(await page.locator(".public-rail [aria-current]").count(), 0);
@@ -635,4 +646,11 @@ try {
   );
 } finally {
   await browser.close();
+}
+
+declare global {
+  interface Window {
+    measures: number;
+    drawn: string[];
+  }
 }

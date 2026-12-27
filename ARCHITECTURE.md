@@ -57,15 +57,37 @@ HTMX handles:
 - Replace the heatmap for a chosen month
 - Retain and restore a superseded revision
 
-Minimal JS. Declarative interactivity. Interactive reader pages load one first-party script; Home
-and 404 load none. The authoring site has five scripts, each compiled from TypeScript in `web/ts`
-by `scripts/build_js.ts`.
+Each reader page loads one first-party script. Home also loads the activities module on demand.
+Cosmos uses its own script and stylesheet. The authoring site has five scripts. All eight
+bundles are compiled from TypeScript in `web/ts` by `scripts/build_js.ts`.
 
 The reader uses Go templates and TypeScript. The v0.6 reader trial found that a standalone Svelte
 Share studio worked but made the matched minified bundle roughly eight times larger. SvelteKit
 could render the same core reader routes without hydrating them; its static output still needed
 an assembly step to discard duplicate work data and pass through the publisher's validation and
 fingerprinting. The existing publisher keeps those steps in one build.
+
+For v0.7.4, keep the Go publisher. Cosmos renders directly to Canvas 2D; a reactive framework
+would manage only a handful of controls. Adding Svelte would require component compilation
+and checking in CI. SvelteKit would also require prerendering, route and asset reconciliation
+under `/verse`, and validation of the assembled output. Either could retain static Cloudflare
+delivery. Neither change is needed for Cosmos.
+
+### Cosmos
+
+`/cosmos` opens on **The Universe**. `web/ts/galaxy.ts` generates seeded star fields,
+spiral dust and terrain locally. `web/ts/cosmos.ts` projects the disk, orbits and rotating
+worlds. The renderer caches the disk, background and current world's terrain, caps the
+canvas resolution and suspends animation while hidden. Reduced motion starts paused.
+Each object has a native button. Home remains a regular link without scripting.
+
+The publisher fingerprints both Cosmos assets and validates them against the embedded bytes.
+Only the Cosmos page can load that pair. The nine worlds link in order to the first nine
+published works, cycling for smaller collections. An empty collection still has every world.
+
+Production JSON uses Go's `encoding/json/v2`. The export test compares bytes with the
+previous encoder. The HTTP response writer uses `json.DefaultOptionsV1` to preserve the
+existing client contract. Imports now reject duplicate object names and invalid UTF-8.
 
 ### TailwindCSS
 

@@ -211,6 +211,22 @@ func TestTheTwoPathsRenderIdenticalBytes(t *testing.T) {
 // is not an export, is an export of a version this build does not read, or has been changed since
 // it was written, has to be refused rather than read as something it is not.
 func TestTheFilePathRefusesWhatItCannotRead(t *testing.T) {
+	t.Run("ambiguous or invalid JSON", func(t *testing.T) {
+		body, err := (export.JSON{}).Write(export.Document{Format: export.Format, Version: export.FormatVersion})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, prefix := range []string{`{"version":1,`, "{\"extra\":\"\xff\","} {
+			path := filepath.Join(t.TempDir(), "invalid.json")
+			if err := os.WriteFile(path, append([]byte(prefix), body[1:]...), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := publish.LoadFile(path); err == nil {
+				t.Fatalf("accepted export prefixed with %q", prefix)
+			}
+		}
+	})
+
 	t.Run("not an export", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "nope.json")
 		if err := os.WriteFile(path, []byte(`{"format":"something-else","version":2}`), 0o600); err != nil {

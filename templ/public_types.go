@@ -81,7 +81,8 @@ type PublicPage string
 
 const (
 	// PublicPageHome offers writing, discovery and recent works.
-	PublicPageHome PublicPage = "home"
+	PublicPageHome   PublicPage = "home"
+	PublicPageCosmos PublicPage = "cosmos"
 
 	// PublicPageArchive is the complete index.
 	PublicPageArchive PublicPage = "archive"
@@ -115,6 +116,8 @@ type PublicRail struct {
 // publicRails returns the two pills that flank a page.
 func publicRails(page PublicPage) (left *PublicRail, right *PublicRail) {
 	switch page {
+	case PublicPageCosmos:
+		return nil, nil
 	case PublicPageHome:
 		return nil, &PublicRail{Label: "Archive", Path: "/archive"}
 	case PublicPageArchive, PublicPageShare:
