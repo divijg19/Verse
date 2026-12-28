@@ -1302,6 +1302,12 @@ bun scripts/cosmos-browser.ts http://localhost:4000
 bun scripts/caelum-browser.ts http://localhost:8080
 ```
 
+For a separate graphics benchmark, run `bun scripts/graphics-performance.ts http://localhost:4000`
+on an otherwise idle machine. It reports the time to the first animation callback,
+P50/P95 intervals for 60 keyboard turns per scene, estimated bytes for three
+RGBA surfaces, and post-GC heap, node and listener counts during 60 round trips.
+Use the same browser and hardware for comparisons. The heap excludes graphics memory.
+
 The reader's last argument can also be a local mounted URL, e.g. `http://127.0.0.1:8814/verse`.
 The check uses fresh browser contexts, real clipboard writes and downloads, and simulated
 storage and network failures. It also checks daily rollover, long Unicode cards, filtering,

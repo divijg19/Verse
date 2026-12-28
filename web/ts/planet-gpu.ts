@@ -59,10 +59,11 @@ export async function planetGPU(lost: () => void) {
     const rotation = new Float32Array(1);
     let surface: Surface | undefined,
       texture: GPUTexture | undefined,
-      group: GPUBindGroup;
+      group: GPUBindGroup | undefined;
     let disposed = false;
     function clear() {
       texture?.destroy();
+      group = undefined;
       surface = texture = undefined;
     }
     function dispose() {
@@ -125,7 +126,7 @@ export async function planetGPU(lost: () => void) {
             ],
           });
           pass.setPipeline(pipeline);
-          pass.setBindGroup(0, group);
+          pass.setBindGroup(0, group!);
           pass.draw(3);
           pass.end();
           device.queue.submit([encoder.finish()]);

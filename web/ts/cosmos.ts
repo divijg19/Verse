@@ -1,6 +1,15 @@
 import { clamp, fullscreen, gestures } from "./celestial";
 import { filaments, flare, glow, random, sky, spiral, world } from "./galaxy";
 import {
+  flight,
+  progressAt,
+  type Flight,
+  type Scene,
+  type Level,
+  type Point,
+} from "./cosmos-navigation";
+import { surfaces, resolution } from "./cosmos-renderer";
+import {
   globe,
   nebula,
   plume,
@@ -20,19 +29,6 @@ import {
 } from "./universe";
 
 const tau = Math.PI * 2;
-type Level =
-  "opening" | "field" | "galaxy" | "system" | "world" | "phenomenon" | "work";
-type Scene = {
-  level: Level;
-  region: ReturnType<typeof regionAt>;
-  system: number;
-  index: number;
-  turn: number;
-  tilt: number;
-  zoom: number;
-  time: number;
-};
-type Point = { x: number; y: number };
 const initial: Scene = {
   level: "opening",
   region: regionAt(galaxyAt(0, 0, 0), 0),
@@ -156,25 +152,15 @@ async function start(ctx: CanvasRenderingContext2D) {
   let paused = reduced.matches,
     frame = 0,
     last = 0,
-    quality = 1,
-    slow = 0,
-    stable = 0,
     activeUntil = 0;
+  const adaptive = resolution();
+  let slowPlanetFrames = 0;
   let scene = { ...initial },
     velocity = 0;
   const history: { scene: Scene; target: number; point: Point }[] = [];
   let targets: HTMLButtonElement[] = [],
     locations: Point[] = [];
-  let travel:
-    | {
-        start: number;
-        duration: number;
-        from: Point;
-        out: boolean;
-        previous: Scene;
-        focus?: number;
-      }
-    | undefined;
+  let travel: Flight | undefined;
   const release = fullscreen(root, expand);
   function request() {
     if (
@@ -200,18 +186,20 @@ async function start(ctx: CanvasRenderingContext2D) {
     h = canvas.clientHeight;
     unit = Math.min(w, h);
     if (!w || !h) return;
-    const dpr =
-      Math.min(devicePixelRatio, 2, Math.sqrt(2400000 / (w * h))) * quality;
-    if (
-      background &&
-      canvas.width === Math.round(w * dpr) &&
-      canvas.height === Math.round(h * dpr)
-    )
-      return;
-    canvas.width = dust.width = Math.round(w * dpr);
-    canvas.height = dust.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    background = sky(canvas.width, canvas.height);
+    const { width, height, bytes } = surfaces(
+      w,
+      h,
+      devicePixelRatio,
+      adaptive.quality,
+    );
+    if (!background || canvas.width !== width || canvas.height !== height) {
+      canvas.width = dust.width = width;
+      canvas.height = dust.height = height;
+      background = sky(width, height);
+      canvas.dataset.surfaceBytes = String(bytes);
+    }
+    // A context restore resets the transform even at unchanged dimensions.
+    ctx.setTransform(width / w, 0, 0, height / h, 0, 0);
     request();
   }
   function show(i: number, x: number, y: number) {
@@ -733,14 +721,19 @@ async function start(ctx: CanvasRenderingContext2D) {
         (travel || now < activeUntil || Math.abs(velocity) > 0.00001 ? 15 : 31)
       )
         return;
-      stable = quality < 1 && !travel && dt < 38 ? stable + 1 : 0;
-      if (dt > 48 && dt < 200) slow++;
-      else slow = Math.max(0, slow - 1);
-      if ((slow >= 8 && quality > 0.65) || stable >= 300) {
-        quality = stable >= 300 ? Math.min(1, quality / 0.8) : quality * 0.8;
-        stable = slow = 0;
-        resize();
-      }
+      if (adaptive.sample(dt, !!travel)) resize();
+      // A usable adapter may still stall during readback into the 2D scene.
+      if (
+        !travel &&
+        canvas.dataset.planet === "webgpu" &&
+        dt > 65 &&
+        dt < 200
+      ) {
+        if (++slowPlanetFrames === 16) {
+          planets?.dispose();
+          planets = undefined;
+        }
+      } else slowPlanetFrames = 0;
     }
     last = now;
     if (!paused) {
@@ -749,9 +742,7 @@ async function start(ctx: CanvasRenderingContext2D) {
       velocity *= Math.exp(-dt / 155);
     }
     const s = scene;
-    const progress = travel
-      ? clamp((now - travel.start) / travel.duration, 0, 1)
-      : 1;
+    const progress = travel ? progressAt(travel, now) : 1;
     const t = progress * progress * (3 - 2 * progress);
     const shift = Math.sin(s.turn + s.time * 0.011) * 16;
     const lift = clamp(s.tilt, -1.25, 1.25) * 12;
@@ -812,7 +803,8 @@ async function start(ctx: CanvasRenderingContext2D) {
         ctx.translate(w / 2 - dx * u * k, h / 2 - dy * u * k);
         ctx.scale(k, k);
         ctx.translate(-w / 2, -h / 2);
-        if (u < 1) drawScene(parent);
+        // Skip the magnified parent once its contribution is below one colour step.
+        if (1 - u * u > 1 / 255) drawScene(parent);
         ctx.restore();
         ctx.globalAlpha = u * u;
         ctx.drawImage(background, -24 + shift, -24 + lift, w + 48, h + 48);
@@ -840,26 +832,19 @@ async function start(ctx: CanvasRenderingContext2D) {
   }
   function navigate(next: Scene, point: Point, out = false, focus?: number) {
     if (!paused && !reduced.matches) {
-      // The easing curve is symmetric. Reversing a partial trip should
-      // retrace only the distance already covered.
-      const now = performance.now();
-      const reverse = travel?.previous === next;
-      const elapsed =
-        reverse && travel
-          ? clamp((now - travel.start) / travel.duration, 0, 1)
-          : 1;
-      const duration = next.level === scene.level ? 620 : out ? 900 : 1250;
-      travel = {
-        start: now - duration * (1 - elapsed),
-        duration,
-        from: point,
+      travel = flight(
+        scene,
+        next,
+        point,
         out,
-        previous: scene,
         focus,
-      };
+        travel,
+        performance.now(),
+      );
       objects.setAttribute("inert", "");
     }
     scene = next;
+    slowPlanetFrames = 0;
     planets?.clear();
     delete canvas.dataset.planet;
     canvas.removeAttribute("data-refining");
@@ -1247,7 +1232,16 @@ async function start(ctx: CanvasRenderingContext2D) {
     }
     e.preventDefault();
   };
-  document.onvisibilitychange = request;
+  document.onvisibilitychange = () => {
+    if (document.hidden) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      velocity = 0;
+    } else {
+      last = 0;
+      request();
+    }
+  };
   let pendingResize = 0;
   window.onresize = () => {
     if (!pendingResize)
@@ -1277,7 +1271,7 @@ async function start(ctx: CanvasRenderingContext2D) {
       release();
     }
   };
-  window.onpageshow = request;
+  window.onpageshow = resize;
   document.querySelector<HTMLElement>(".tools")!.hidden =
     explore.hidden = false;
   resize();

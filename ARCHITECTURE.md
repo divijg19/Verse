@@ -90,6 +90,12 @@ updates the rotation uniform during movement. Canvas uses the same surface with
 cached projection and lighting when an adapter is unavailable, software-only or
 lost. Both paths reuse ring artwork. The renderer caps canvas resolution and
 suspends animation while hidden. Reduced motion starts paused.
+`cosmos-renderer.ts` limits three main RGBA surfaces to 28.8 MB combined,
+excluding textures and driver allocations. Resolution drops after sustained
+slow frames and recovers after 300 stable frames outside transitions.
+Sixteen consecutive WebGPU planet frames between 65 and 200 ms outside
+transitions switch that page to Canvas. `cosmos-navigation.ts` tracks flight
+progress so Back can reverse a flight in place.
 Each object has a native button. Home remains a regular link without scripting.
 
 The publisher fingerprints both Cosmos assets and validates them against the embedded bytes.
