@@ -26,7 +26,7 @@ func PublicCosmos(site PublicSite) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = PublicLayout(site, PublicPageCosmos, "/cosmos", "", "Cosmos — "+site.Title, "Explore a spiral galaxy, its stars and their worlds.", "", cosmosBody(site)).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = PublicLayout(site, PublicPageCosmos, "/cosmos", "", "Cosmos — "+site.Title, "Galaxies, stars and worlds in Verse.", "", cosmosBody(site)).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -51,79 +51,112 @@ func cosmosBody(site PublicSite) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<main id=\"cosmos\"><canvas aria-hidden=\"true\"></canvas><header><div class=\"mark\"><svg viewBox=\"0 0 48 48\" aria-hidden=\"true\"><circle cx=\"24\" cy=\"24\" r=\"14\"></circle> <ellipse cx=\"24\" cy=\"24\" rx=\"23\" ry=\"6\" transform=\"rotate(-33 24 24)\"></ellipse> <path fill=\"currentColor\" d=\"M24 15l2 7 6 2-6 2-2 7-2-7-6-2 6-2z\"></path></svg> Cosmos</div><div class=\"tools\" hidden><button id=\"motion\" aria-label=\"Pause motion\" title=\"Pause motion\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5v14M15 5v14\"></path></svg></button> <button id=\"help\" aria-label=\"Explorer guide\" title=\"Explorer guide\" aria-haspopup=\"dialog\">?</button></div></header><section aria-live=\"polite\"><div id=\"level\">✧</div><h1>The Universe</h1></section><div id=\"objects\" role=\"group\" aria-label=\"Celestial objects\"></div><button id=\"explore\" hidden>Explore <span aria-hidden=\"true\">↗</span></button><noscript>Enable JavaScript to explore the galaxy.</noscript><div id=\"detail\" hidden><p></p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<main id=\"cosmos\"><canvas id=\"space\" aria-hidden=\"true\"></canvas><canvas id=\"dust\" aria-hidden=\"true\"></canvas><header><div class=\"mark\"><svg viewBox=\"0 0 48 48\" aria-hidden=\"true\"><circle cx=\"24\" cy=\"24\" r=\"14\"></circle> <ellipse cx=\"24\" cy=\"24\" rx=\"23\" ry=\"6\" transform=\"rotate(-33 24 24)\"></ellipse> <path fill=\"currentColor\" d=\"M24 15l2 7 6 2-6 2-2 7-2-7-6-2 6-2z\"></path></svg> Cosmos</div><div class=\"tools\" hidden>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if len(site.Works) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<a id=\"poem\" href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<button id=\"works\" aria-label=\"Published works\" title=\"Published works\" aria-haspopup=\"dialog\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 19l5-12 6 7 6-10\"></path><circle cx=\"4\" cy=\"19\" r=\"1.5\"></circle><circle cx=\"9\" cy=\"7\" r=\"1.5\"></circle><circle cx=\"15\" cy=\"14\" r=\"1.5\"></circle><circle cx=\"21\" cy=\"4\" r=\"1.5\"></circle></svg></button> ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<button id=\"motion\" aria-label=\"Pause motion\" title=\"Pause motion\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5v14M15 5v14\"></path></svg></button> <button id=\"expand\" aria-label=\"Fullscreen\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6\"></path></svg></button> <button id=\"help\" aria-label=\"Controls\" title=\"Controls\" aria-haspopup=\"dialog\">?</button></div></header><section aria-live=\"polite\"><div id=\"level\"></div><h1>The Universe</h1></section><div id=\"objects\" role=\"group\" aria-label=\"Celestial objects\"></div><button id=\"explore\" hidden>Enter deep field</button><nav id=\"atlas\" aria-label=\"Destinations\" hidden><button id=\"depth\">Deep field</button> <button id=\"previous\" aria-label=\"Previous destination\">←</button> <button id=\"next\" aria-label=\"Next destination\">→</button></nav><noscript>Enable JavaScript to explore.</noscript><div id=\"detail\" hidden>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if len(site.Works) > 0 {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<a id=\"poem\" href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(site.Path("/archive")).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/public_cosmos.templ`, Line: 36, Col: 45}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/public_cosmos.templ`, Line: 49, Col: 45}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\"></a><template>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\"></a>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			for _, work := range site.Works[:min(len(site.Works), 9)] {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<a href=\"")
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</div>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if len(site.Works) > 0 {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<dialog id=\"collection\" aria-labelledby=\"works-title\"><h2 id=\"works-title\">Published works</h2><div class=\"catalog\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			for _, work := range site.Works {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<button data-work=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var4 string
-				templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(site.Path(work.Path)).ResolveURL(ctx)
+				templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(work.ID).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/public_cosmos.templ`, Line: 39, Col: 36}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/public_cosmos.templ`, Line: 57, Col: 33}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "\" data-path=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var5 string
-				templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(work.Title)
+				templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(site.Path(work.Path)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/public_cosmos.templ`, Line: 39, Col: 51}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/public_cosmos.templ`, Line: 57, Col: 68}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</a>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var6 string
+				templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(work.Title)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/public_cosmos.templ`, Line: 57, Col: 83}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</button>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</template>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</div><form method=\"dialog\"><button type=\"button\" id=\"random-work\">Surprise me</button><button>Close</button></form></dialog>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</div><footer><button id=\"back\" hidden><span aria-hidden=\"true\">←</span> Back</button> <a class=\"home\" href=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<footer><button id=\"back\" hidden><span aria-hidden=\"true\">←</span> Back</button> <a class=\"home\" href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var6 string
-		templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(site.Path("/")).ResolveURL(ctx)
+		var templ_7745c5c3_Var7 string
+		templ_7745c5c3_Var7, templ_7745c5c3_Err = templruntime.NewAttributeExpression(site.Path("/")).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/public_cosmos.templ`, Line: 46, Col: 40}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/public_cosmos.templ`, Line: 65, Col: 40}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var7)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "\"><span aria-hidden=\"true\"></span>Home</a><div id=\"zoom\" hidden><button aria-label=\"Zoom out\">−</button> <button aria-label=\"Reset view\" title=\"Reset view\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"7\"></circle><path d=\"M12 1v6m0 10v6M1 12h6m10 0h6\"></path></svg></button> <button aria-label=\"Zoom in\">+</button></div></footer><dialog aria-labelledby=\"guide-title\"><h2 id=\"guide-title\">Explorer guide</h2><p>Select a star to visit its system, then choose a world to see it up close. These skies are imaginary.</p><p>Drag or use the arrow keys to orbit. Pinch, scroll or press + and − to zoom. Press 0 to reset the view.</p><p>Tab between objects and press Enter to visit. Escape takes you back one level.</p><form method=\"dialog\"><button>Close</button></form></dialog></main>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\"><span aria-hidden=\"true\"></span>Home</a><div id=\"zoom\" hidden><button aria-label=\"Zoom out\">−</button> <button aria-label=\"Reset view\" title=\"Reset view\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"7\"></circle><path d=\"M12 1v6m0 10v6M1 12h6m10 0h6\"></path></svg></button> <button aria-label=\"Zoom in\">+</button></div></footer><dialog id=\"guide\" aria-labelledby=\"guide-title\"><h2 id=\"guide-title\">Controls</h2><dl><dt>Drag · Arrows</dt><dd>Pan or orbit</dd><dt>← · →</dt><dd>Sector or region</dd><dt>Scroll · Pinch · ±</dt><dd>Zoom</dd><dt>Tap · Enter</dt><dd>Approach</dd><dt>Escape</dt><dd>Return</dd><dt>0</dt><dd>Reset view or return to origin</dd><dt>F</dt><dd>Fullscreen</dd></dl><form method=\"dialog\"><button>Close</button></form></dialog></main>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -1279,6 +1279,150 @@
     return copied;
   }
 
+  // web/ts/celestial.ts
+  var home = [0, 0, 0, 1];
+  var clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  function unit(x, y, z) {
+    const r = Math.hypot(x, y, z);
+    return [x / r, y / r, z / r];
+  }
+  function rotate([x, y, z], [a, b, c, d]) {
+    const u = 2 * (b * z - c * y),
+      v = 2 * (c * x - a * z),
+      w = 2 * (a * y - b * x);
+    return [
+      x + d * u + b * w - c * v,
+      y + d * v + c * u - a * w,
+      z + d * w + a * v - b * u,
+    ];
+  }
+  function aim([x, y, z]) {
+    const r = Math.sqrt(2 * (1 + z));
+    return r < 1e-7 ? [1, 0, 0, 0] : [y / r, -x / r, 0, r / 2];
+  }
+  function arc(a, b) {
+    const dot = a.reduce((sum, x, i) => sum + x * b[i], 0);
+    const angle = Math.acos(Math.min(1, Math.abs(dot)));
+    const sin = Math.sin(angle);
+    return {
+      angle: angle * 2,
+      at(t) {
+        if (angle < 1e-7) return b;
+        const u = Math.sin((1 - t) * angle) / sin,
+          v = (Math.sin(t * angle) / sin) * (dot < 0 ? -1 : 1);
+        return a.map((n, i) => n * u + b[i] * v);
+      },
+    };
+  }
+  function projectDirection(point, rotation, radius) {
+    const [x, y, z] = rotate(point, rotation);
+    const k = radius / Math.max(0.001, 1 + z);
+    return { x: x * k, y: y * k, z };
+  }
+  function gestures(surface, pan, zoom, tap, selector) {
+    const pointers = new Map();
+    let moved = false;
+    surface.onpointerdown = (e) => {
+      if (e.button !== 0) return;
+      if (
+        selector
+          ? !(e.target instanceof Element && e.target.closest(selector))
+          : e.target !== surface
+      )
+        return;
+      if (e.target === surface) surface.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved = pointers.size > 1;
+    };
+    surface.onpointermove = (e) => {
+      const old = pointers.get(e.pointerId);
+      if (!old) return;
+      const dx = e.clientX - old.x,
+        dy = e.clientY - old.y;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      moved = true;
+      if (!surface.hasPointerCapture(e.pointerId))
+        surface.setPointerCapture(e.pointerId);
+      const other = [...pointers.values()].find((p) => p !== old);
+      if (other) {
+        const before = Math.hypot(other.x - old.x, other.y - old.y);
+        if (before > 2)
+          zoom(
+            Math.hypot(other.x - e.clientX, other.y - e.clientY) / before,
+            (other.x + e.clientX) / 2,
+            (other.y + e.clientY) / 2,
+          );
+      } else pan(dx, dy);
+      old.x = e.clientX;
+      old.y = e.clientY;
+    };
+    surface.onpointerup = (e) => {
+      pointers.delete(e.pointerId);
+    };
+    surface.onclick = (e) => {
+      if (moved || !(e.target instanceof Element) || e.target.closest("button"))
+        return;
+      if (selector ? e.target.matches(selector) : e.target === surface) tap?.();
+    };
+    if (selector)
+      surface.addEventListener(
+        "click",
+        (e) => {
+          if (
+            moved &&
+            e.detail &&
+            e.target instanceof Element &&
+            e.target.closest(selector)
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        },
+        true,
+      );
+    surface.onlostpointercapture = surface.onpointercancel = (e) => {
+      if (e.type === "pointercancel" || !surface.hasPointerCapture(e.pointerId))
+        pointers.delete(e.pointerId);
+    };
+    surface.onwheel = (e) => {
+      if (e.ctrlKey || e.metaKey) return;
+      if (
+        selector &&
+        !(e.target instanceof Element && e.target.closest(selector))
+      )
+        return;
+      e.preventDefault();
+      zoom(
+        Math.exp(-clamp(e.deltaY, -160, 160) * 0.0016),
+        e.clientX,
+        e.clientY,
+      );
+    };
+  }
+  function fullscreen(target, button) {
+    function update() {
+      const active = document.fullscreenElement === target;
+      button.setAttribute("aria-pressed", String(active));
+      button.title = active ? "Exit fullscreen" : "Fullscreen";
+      button.setAttribute("aria-label", button.title);
+    }
+    if (!document.fullscreenEnabled) {
+      button.hidden = true;
+      return () => {};
+    }
+    update();
+    button.onclick = () => {
+      const change = document.fullscreenElement
+        ? document.exitFullscreen()
+        : target.requestFullscreen();
+      change.catch(() => {
+        button.title = "Fullscreen unavailable";
+      });
+    };
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }
+
   // web/ts/sky.ts
   var illustrative = { lat: 35, lon: 0 };
   var place = illustrative;
@@ -1287,48 +1431,53 @@
     const days = (time - Date.UTC(2000, 0, 1, 12)) / 86400000;
     return (280.46061837 + 360.98564736629 * days + longitude) % 360;
   }
-  function project(lat, meridian, ra, dec) {
+  function horizontal(lat, meridian, ra, dec) {
     const hour = (meridian - ra) * rad;
     const equator = Math.cos(dec * rad) * Math.cos(hour);
     const pole = Math.sin(dec * rad);
     const up = Math.sin(lat * rad) * pole + Math.cos(lat * rad) * equator;
-    if (up < 0) return null;
-    return {
-      x: (Math.cos(dec * rad) * Math.sin(hour)) / (1 + up),
-      y:
-        (Math.sin(lat * rad) * equator - Math.cos(lat * rad) * pole) / (1 + up),
-    };
+    return [
+      Math.cos(dec * rad) * Math.sin(hour),
+      Math.sin(lat * rad) * equator - Math.cos(lat * rad) * pole,
+      up,
+    ];
   }
-  function draw(canvas, stars) {
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-    const scale = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.scale(scale, scale);
-    const meridian = sidereal(Date.now(), place.lon);
-    const radius = Math.hypot(width, height) / 2;
-    for (let i = 0; i < stars.length; i += 3) {
-      const point = project(place.lat, meridian, stars[i], stars[i + 1]);
-      if (!point) continue;
-      const x = width / 2 + radius * point.x;
-      const y = height / 2 + radius * point.y;
-      if (x < 0 || x > width || y < 0 || y > height) continue;
-      const brightness = Math.min(1, (6.6 - stars[i + 2]) / 6);
-      ctx.fillStyle = i % 5 === 0 ? "#ffe3cb" : "#d6ddff";
-      ctx.globalAlpha = 0.18 + brightness * 0.8;
-      ctx.beginPath();
-      ctx.arc(x, y, 0.38 + brightness * brightness * 1.25, 0, Math.PI * 2);
-      ctx.fill();
-      if (brightness > 0.7) {
-        ctx.globalAlpha = 0.08;
-        ctx.beginPath();
-        ctx.arc(x, y, brightness * 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
+  function milkyWay() {
+    let seed = 1987;
+    const rand = () =>
+      (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const layer = [];
+    for (let i = 0; i < 18500; i++) {
+      const l = rand() * Math.PI * 2;
+      const b =
+        (rand() + rand() + rand() - 1.5) * (0.29 + 0.08 * Math.sin(l * 5)) +
+        0.035 * Math.sin(13 * l);
+      if (Math.abs(b - 0.03 * Math.sin(22 * l)) < 0.018 && rand() < 0.8)
+        continue;
+      const x = Math.cos(b) * Math.cos(l),
+        y = Math.cos(b) * Math.sin(l),
+        z = Math.sin(b);
+      const ra = Math.atan2(
+        -0.873437 * x - 0.44483 * y - 0.198076 * z,
+        -0.054876 * x + 0.494109 * y - 0.867666 * z,
+      );
+      const dec = Math.asin(-0.483835 * x + 0.746982 * y + 0.455984 * z);
+      layer.push(ra / rad, dec / rad, i < 1800 ? -1 : 6 + rand());
     }
+    return layer;
+  }
+  function haze(color) {
+    const c = document.createElement("canvas");
+    c.height = c.width = 96;
+    const ctx = c.getContext("2d");
+    if (ctx) {
+      const g = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
+      g.addColorStop(0, color);
+      g.addColorStop(1, "transparent");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 96, 96);
+    }
+    return c;
   }
   function nightSky(stage) {
     const canvas = document.createElement("canvas");
@@ -1336,11 +1485,116 @@
     canvas.setAttribute("aria-hidden", "true");
     el("viewport").prepend(canvas);
     const stars = stage.dataset.stars.trim().split(/[,\n]/).map(Number);
+    const dust = milkyWay(),
+      data = dust.concat(stars);
+    const ctx = canvas.getContext("2d");
+    const clouds = [haze("#7b90d9"), haze("#ac8ccc"), haze("#f1cbb2")];
+    const mist = document.createElement("canvas").getContext("2d");
+    const dustEnd = dust.findIndex((v, i) => i % 3 === 2 && v >= 0);
+    const glows = Math.floor(dustEnd / 3);
+    let sky = [],
+      q = home,
+      radius = 1,
+      cx = 0,
+      cy = 0;
+    function render(rotation, r, x, y) {
+      q = rotation;
+      radius = r;
+      cx = x;
+      cy = y;
+      if (!ctx || document.hidden) return;
+      const { clientWidth: width, clientHeight: height } = canvas;
+      if (!width || !height || !sky.length) return;
+      const scale = Math.min(
+        devicePixelRatio,
+        2,
+        Math.sqrt(2400000 / (width * height)),
+      );
+      if (
+        canvas.width !== Math.floor(width * scale) ||
+        canvas.height !== Math.floor(height * scale)
+      ) {
+        canvas.width = Math.floor(width * scale);
+        canvas.height = Math.floor(height * scale);
+      }
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.globalCompositeOperation = "lighter";
+      if (mist) {
+        const ratio = Math.min(1 / 5, 320 / Math.max(width, height));
+        const mw = Math.ceil(width * ratio),
+          mh = Math.ceil(height * ratio);
+        if (mist.canvas.width !== mw || mist.canvas.height !== mh) {
+          mist.canvas.width = mw;
+          mist.canvas.height = mh;
+        }
+        mist.setTransform(mw / width, 0, 0, mh / height, 0, 0);
+        mist.clearRect(0, 0, width, height);
+        mist.globalCompositeOperation = "lighter";
+        for (let i = 0; i < glows; i++) {
+          const p = sky[i];
+          if (p[2] <= 0) continue;
+          const point = projectDirection(p, q, r);
+          const px = x + point.x,
+            py = y + point.y;
+          const size = r * (0.024 + 0.018 * (i % 7));
+          if (
+            px < -size ||
+            px > width + size ||
+            py < -size ||
+            py > height + size
+          )
+            continue;
+          mist.globalAlpha = Math.min(1, p[2] * 5) * 0.052;
+          mist.drawImage(
+            clouds[i % 5 === 0 ? 2 : i % 2],
+            px - size,
+            py - size,
+            2 * size,
+            2 * size,
+          );
+        }
+        ctx.globalAlpha = 1;
+        ctx.drawImage(mist.canvas, 0, 0, width, height);
+      }
+      for (let i = glows; i < sky.length; i++) {
+        const p = sky[i];
+        if (p[2] <= 0) continue;
+        const point = projectDirection(p, q, r);
+        const px = x + point.x,
+          py = y + point.y;
+        if (px < -100 || px > width + 100 || py < -100 || py > height + 100)
+          continue;
+        const mag = data[i * 3 + 2],
+          extinction = Math.min(1, p[2] * 5);
+        const l = Math.min(1, (7.2 - mag) / 7),
+          size = 0.52 + 2.6 * l * l;
+        ctx.globalAlpha = extinction * (0.17 + 0.81 * l);
+        ctx.fillStyle = i % 5 === 0 ? "#ffdec4" : "#dae4ff";
+        ctx.fillRect(px - size / 2, py - size / 2, size, size);
+        if (l > 0.55) {
+          ctx.globalAlpha = 0.34 * l * extinction;
+          ctx.drawImage(
+            clouds[i % 5 === 0 ? 2 : 0],
+            px - size * 4,
+            py - size * 4,
+            size * 8,
+            size * 8,
+          );
+        }
+      }
+    }
     const paint = () => {
-      if (!document.hidden) draw(canvas, stars);
+      if (document.hidden) return;
+      const meridian = sidereal(Date.now(), place.lon);
+      sky = [];
+      for (let i = 0; i < data.length; i += 3)
+        sky.push(horizontal(place.lat, meridian, data[i], data[i + 1]));
+      render(q, radius, cx, cy);
     };
-    const observer = new ResizeObserver(paint);
+    const observer = new ResizeObserver(() => render(q, radius, cx, cy));
     observer.observe(canvas);
+    paint();
     const timer = window.setInterval(paint, 60000);
     document.addEventListener("visibilitychange", paint);
     const settings = el("sky-settings");
@@ -1410,219 +1664,362 @@
         failed();
       }
     };
-    return () => {
-      cancel();
-      settings.close();
-      observer.disconnect();
-      document.removeEventListener("visibilitychange", paint);
-      clearInterval(timer);
-      canvas.remove();
+    return {
+      render,
+      destroy() {
+        cancel();
+        settings.close();
+        observer.disconnect();
+        document.removeEventListener("visibilitychange", paint);
+        clearInterval(timer);
+        canvas.remove();
+      },
     };
   }
 
   // web/ts/constellation.ts
-  var positions = [
-    [0.53, 0.07],
-    [0.26, 0.21],
-    [0.085, 0.4],
-    [0.18, 0.69],
-    [0.405, 0.91],
-    [0.66, 0.8],
-    [0.9, 0.92],
-    [0.915, 0.46],
-    [0.81, 0.16],
+  var quill = [
+    [-0.11, 0.1],
+    [-0.54, 0.28],
+    [-0.93, 0.61],
+    [-0.38, -0.27],
+    [0.05, -0.57],
+    [0.52, -0.54],
+    [0.94, -0.29],
+    [0.47, -0.04],
+    [0.18, 0.41],
   ];
   var edges = [
-    [0, 1],
-    [1, 2],
+    [2, 1],
+    [1, 0],
     [1, 3],
-    [2, 3],
     [3, 4],
     [4, 5],
     [5, 6],
-    [5, 7],
-    [7, 8],
-    [8, 0],
+    [0, 7],
+    [7, 6],
+    [0, 8],
+    [8, 7],
+    [3, 0],
   ];
-  var centre = { x: 0.5, y: 0.42 };
+  function formation(portrait) {
+    return quill.map(([x, y]) => (portrait ? unit(y, -x, 1) : unit(x, y, 1)));
+  }
+  function connections(directions) {
+    return edges.map(([start, end]) => {
+      const a = directions[start],
+        b = directions[end];
+      return Array.from({ length: 15 }, (_, j) => {
+        const k = 14 - j;
+        return unit(
+          a[0] * k + b[0] * j,
+          a[1] * k + b[1] * j,
+          a[2] * k + b[2] * j,
+        );
+      });
+    });
+  }
   var preference = "verse.caelum.simple";
   var simple = false;
+  var traced = false;
   function constellation(openPrompt) {
-    const root = el("caelum");
-    const stage = el("prompt-sky");
-    const panel = root.querySelector("[data-exercises]");
+    const root = el("caelum"),
+      stage = el("prompt-sky"),
+      viewport = el("viewport");
     const dialog = el("prompt-dialog");
-    const view = button("sky-view");
-    const choice = button("star-choice");
-    const caption = el("star-caption");
+    const view = button("sky-view"),
+      reset = button("sky-reset"),
+      expand = button("sky-expand");
     const heading = el("prompt-heading");
+    const panel = root.querySelector("[data-exercises]");
     const stars = [...stage.querySelectorAll(".prompt-star")];
-    const cores = stars.map((star) => star.querySelector(".star-core"));
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    let selected = -1;
-    let opener = null;
-    let hover = 0;
-    let animation = 0;
-    let stopSky;
-    const lines = edges.map(([a, b]) => {
+    const paths = el("star-lines");
+    const lines = edges.map(([start, end], i) => {
       const line = document.createElementNS(
         "http://www.w3.org/2000/svg",
-        "line",
+        "path",
       );
-      el("star-lines").append(line);
-      return { line, start: a, end: b };
+      line.setAttribute("pathLength", "1");
+      if (traced) line.style.animation = "none";
+      else line.style.animationDelay = `${i * 65}ms`;
+      return { line, start, end };
     });
-    const points = positions.map(([x, y]) => ({ x: Number(x), y: Number(y) }));
-    function paint() {
-      const { clientWidth: w, clientHeight: h } = stage;
-      for (const [i, p] of points.entries()) {
-        const [x, y] = positions[i];
-        cores[i].style.left = `${24 + (p.x - x) * w}px`;
-        cores[i].style.top = `${24 + (p.y - y) * h}px`;
-      }
-      for (const { line, start, end } of lines) {
-        line.setAttribute("x1", String(points[start].x * w));
-        line.setAttribute("y1", String(points[start].y * h));
-        line.setAttribute("x2", String(points[end].x * w));
-        line.setAttribute("y2", String(points[end].y * h));
+    paths.replaceChildren(...lines.map(({ line }) => line));
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const leaveFull = fullscreen(viewport, expand);
+    let sky;
+    let selected = -1,
+      rotation = home,
+      zoom = 1,
+      portrait = false,
+      directions = formation(false);
+    let points = directions.map((p) => projectDirection(p, rotation, 1));
+    let paths3D = connections(directions);
+    let pendingPaint = 0;
+    function schedulePaint() {
+      if (!pendingPaint) pendingPaint = requestAnimationFrame(paint);
+    }
+    function placeLabel(index) {
+      const star = stars[index];
+      const label = star.querySelector(".star-tag");
+      const half = label.offsetWidth / 2;
+      const camera = aim(directions[index]);
+      const projected = directions.map((p) =>
+        projectDirection(p, camera, (radius() * 0.83) / zoom),
+      );
+      const sides = [
+        [0, 35],
+        [0, -35],
+        [half + 25, 0],
+        [-half - 25, 0],
+      ];
+      let best = -Infinity;
+      for (const [x, y] of sides) {
+        if (Math.abs(x) + half > stage.clientWidth / 2 - 6) continue;
+        const distance = (px, py) =>
+          Math.hypot(
+            Math.max(0, Math.abs(x - px) - half),
+            Math.max(0, Math.abs(y - py) - 10),
+          );
+        let score = 0;
+        projected.forEach((p, i) => {
+          if (i !== index) score -= Math.max(0, 24 - distance(p.x, p.y)) * 6;
+        });
+        for (const [a, b] of edges) {
+          const p = projected[a],
+            q = projected[b];
+          for (let j = 1; j < 12; j++) {
+            if (
+              distance(
+                p.x + ((q.x - p.x) * j) / 12,
+                p.y + ((q.y - p.y) * j) / 12,
+              ) < 3
+            )
+              score--;
+          }
+        }
+        if (score > best) {
+          best = score;
+          label.style.setProperty("--dx", `${x}px`);
+          label.style.setProperty("--dy", `${y}px`);
+        }
       }
     }
-    const resize = new ResizeObserver(paint);
-    function select(index, immediate = false) {
+    let hover = 0,
+      animation = 0,
+      opener = null;
+    function radius() {
+      const { clientWidth: w, clientHeight: h } = stage;
+      return (
+        zoom *
+        (portrait ? Math.min(h * 0.96, w * 1.42) : Math.min(w * 0.96, h * 1.42))
+      );
+    }
+    function paint() {
+      cancelAnimationFrame(pendingPaint);
+      pendingPaint = 0;
+      if (simple) return;
+      const { clientWidth: w, clientHeight: h } = stage;
+      const r = radius(),
+        box = stage.getBoundingClientRect(),
+        canvas = viewport.getBoundingClientRect();
+      sky?.render(
+        rotation,
+        r,
+        box.left - canvas.left + w / 2,
+        box.top - canvas.top + h / 2,
+      );
+      const project = (p) => projectDirection(p, rotation, r);
+      points = directions.map(project);
+      points.forEach((p, i) => {
+        const star = stars[i];
+        star.style.left = `${w / 2 + p.x}px`;
+        star.style.top = `${h / 2 + p.y}px`;
+        star.dataset.side =
+          p.x < 65 - w / 2 ? "left" : p.x > w / 2 - 65 ? "right" : "centre";
+        star.toggleAttribute("data-bottom", p.y > h / 2 - 45);
+        const margin = Math.min(w / 2 - Math.abs(p.x), h / 2 - Math.abs(p.y));
+        star.style.opacity = String(clamp(margin / 20, 0, 1));
+        star.style.pointerEvents = margin <= 0 ? "none" : "";
+      });
+      for (const [i, { line }] of lines.entries()) {
+        let d = "";
+        for (const [j, direction] of paths3D[i].entries()) {
+          const p = project(direction);
+          d += `${j ? "L" : "M"}${w / 2 + p.x},${h / 2 + p.y}`;
+        }
+        line.setAttribute("d", d);
+      }
+    }
+    function illuminate(index) {
+      for (const { line, start, end } of lines)
+        line.classList.toggle("lit", start === index || end === index);
+    }
+    function mark(index) {
+      stage.removeAttribute("data-moving");
       clearTimeout(hover);
-      if (selected === index && !immediate) return;
-      selected = index;
       cancelAnimationFrame(animation);
+      animation = 0;
+      selected = index;
       stage.toggleAttribute("data-selected", index >= 0);
       el("star-guide").hidden = index >= 0 || simple;
       stars.forEach((star, i) =>
         star.setAttribute("aria-pressed", String(i === index)),
       );
-      for (const { line, start, end } of lines)
-        line.classList.toggle("lit", start === index || end === index);
-      choice.hidden = index < 0;
-      caption.hidden = true;
-      const star = stars[index];
-      if (star) {
-        caption.querySelector("span").textContent = star.dataset.kind;
-        caption.querySelector("small").textContent = star.dataset.hint;
-        choice.setAttribute("aria-label", `Open ${star.dataset.kind}`);
-      }
-      const from = points.map((p) => ({ ...p }));
-      const start = performance.now();
+      illuminate(index);
+    }
+    function select(index, immediate = false) {
+      if (index === selected && index >= 0 && !immediate) return;
+      mark(index);
+      if (index >= 0) placeLabel(index);
+      const path = arc(rotation, index < 0 ? home : aim(directions[index]));
+      const initialZoom = zoom,
+        start = performance.now();
+      const duration = clamp(260 + path.angle * 570, 300, 1120);
+      stage.setAttribute("data-moving", "");
       function frame(now) {
         const t =
           immediate || reduced.matches
             ? 1
-            : Math.min(1, Math.max(0, (now - start) / 540));
-        const progress = 1 - (1 - t) ** 3;
-        points.forEach((point, i) => {
-          const [x, y] = positions[i];
-          point.x =
-            from[i].x + ((i === index ? centre.x : x) - from[i].x) * progress;
-          point.y =
-            from[i].y + ((i === index ? centre.y : y) - from[i].y) * progress;
-        });
+            : clamp((now - start) / duration, 0, 1);
+        const progress = t * t * t * (10 + t * (-15 + 6 * t));
+        rotation = path.at(progress);
+        zoom = initialZoom + ((index < 0 ? 1 : 0.83) - initialZoom) * progress;
         paint();
         if (t < 1) animation = requestAnimationFrame(frame);
-        else caption.hidden = index < 0;
+        else {
+          animation = 0;
+          stage.removeAttribute("data-moving");
+        }
       }
       frame(start);
     }
-    function activate(index) {
-      select(index, true);
-      openPrompt(stars[index].dataset.kind);
+    const resize = new ResizeObserver(() => {
+      const narrow = stage.clientHeight > stage.clientWidth;
+      if (narrow !== portrait) {
+        portrait = narrow;
+        directions = formation(narrow);
+        paths3D = connections(directions);
+        select(selected, true);
+      } else {
+        if (selected >= 0) placeLabel(selected);
+        paint();
+      }
+    });
+    function activate(i) {
+      select(i, true);
+      openPrompt(stars[i].dataset.kind);
       opener = document.activeElement;
       dialog.showModal();
-      button("again").disabled
-        ? button("close-prompt").focus()
-        : button("again").focus();
+      (button("again").disabled
+        ? button("close-prompt")
+        : button("again")
+      ).focus();
     }
-    const directions = {
+    const arrows = {
       ArrowUp: [0, -1],
       ArrowDown: [0, 1],
       ArrowLeft: [-1, 0],
       ArrowRight: [1, 0],
     };
-    function neighbour(index, dx, dy) {
-      const [x, y] = positions[index];
-      let best = Infinity;
-      let next = index;
-      positions.forEach(([a, b], i) => {
-        const u = (a - x) * stage.clientWidth;
-        const v = (b - y) * stage.clientHeight;
-        const forward = u * dx + v * dy;
+    function neighbour(i, dx, dy) {
+      const origin = points[i];
+      let next = i,
+        best = Infinity;
+      points.forEach(({ x, y }, j) => {
+        const u = x - origin.x,
+          v = y - origin.y,
+          forward = u * dx + v * dy;
         if (forward <= 0) return;
         const score = (u * u + v * v) / forward;
         if (score < best) {
           best = score;
-          next = i;
+          next = j;
         }
       });
-      stars[next].focus();
+      stars[next].focus({ preventScroll: true });
     }
     stars.forEach((star, i) => {
-      const [x, y] = positions[i];
-      star.style.left = `${100 * x}%`;
-      star.style.top = `${100 * y}%`;
-      star.dataset.side = x < 0.25 ? "left" : x > 0.75 ? "right" : "centre";
-      star.toggleAttribute("data-bottom", y > 0.7);
-      cores[i].style.animationDelay = `${-i * 1.7}s`;
-      star.onpointerenter = (event) => {
-        if (event.pointerType !== "mouse" || dialog.open) return;
+      star.querySelector(".star-core").style.animationDelay = `${-i * 1.7}s`;
+      star.onpointermove = (e) => {
+        if (
+          e.pointerType !== "mouse" ||
+          dialog.open ||
+          selected === i ||
+          animation
+        )
+          return;
+        illuminate(i);
         clearTimeout(hover);
-        hover = window.setTimeout(() => select(i), 300);
+        hover = window.setTimeout(() => select(i), 270);
       };
-      star.onpointerleave = () => clearTimeout(hover);
+      star.onpointerleave = () => {
+        clearTimeout(hover);
+        illuminate(selected);
+      };
       star.onfocus = () => {
         if (star.matches(":focus-visible") && star !== opener) select(i);
       };
-      star.onkeydown = (event) => {
-        const direction = directions[event.key];
-        if (direction) {
-          event.preventDefault();
-          neighbour(i, ...direction);
+      star.onkeydown = (e) => {
+        const dir = arrows[e.key];
+        if (dir) {
+          e.preventDefault();
+          neighbour(i, ...dir);
         }
       };
-      star.onclick = (event) => {
-        if (event.detail === 0 || selected === i) activate(i);
+      star.onclick = (e) => {
+        if (!e.detail || selected === i) activate(i);
         else select(i);
       };
     });
-    choice.onclick = () => {
-      if (selected >= 0) activate(selected);
-    };
-    function outside(event) {
+    reset.onclick = () => select(-1);
+    gestures(
+      stage,
+      (dx, dy) => {
+        mark(-1);
+        const [x, y, z] = rotate([0, 0, 1], rotation);
+        const r = Math.max(1, radius());
+        rotation = aim(
+          unit(-x - (2 * dx) / r, -y - (2 * dy) / r, Math.max(0.36, z)),
+        );
+        schedulePaint();
+      },
+      (factor) => {
+        zoom = clamp(zoom * factor, 0.75, 1.55);
+        schedulePaint();
+      },
+      () => select(-1),
+    );
+    function outside(e) {
       if (simple || root.querySelector("dialog[open]")) return;
-      if (event.target instanceof Element && !event.target.closest("button, a"))
-        select(-1);
-    }
-    document.addEventListener("pointerdown", outside);
-    function escape(event) {
       if (
-        event.key === "Escape" &&
-        !root.querySelector("dialog[open]") &&
-        !simple
+        e.target instanceof Element &&
+        !e.target.closest("button,a,#prompt-sky")
       )
         select(-1);
     }
+    function escape(e) {
+      if (simple || root.querySelector("dialog[open]")) return;
+      if (e.key === "Escape" || e.key === "0") select(-1);
+    }
+    document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
     button("close-prompt").onclick = () => dialog.close();
     dialog.onclose = () => {
       if (dialog.open) return;
       if (opener === document.activeElement && opener?.matches(".prompt-star"))
-        stars[selected]?.focus();
+        stars[selected]?.focus({ preventScroll: true });
       opener = null;
     };
     for (const modal of root.querySelectorAll("dialog")) {
-      modal.onclick = (event) => {
-        if (event.target !== modal) return;
-        const bounds = modal.getBoundingClientRect();
+      modal.onclick = (e) => {
+        if (e.target !== modal) return;
+        const b = modal.getBoundingClientRect();
         if (
-          event.clientX < bounds.left ||
-          event.clientX > bounds.right ||
-          event.clientY < bounds.top ||
-          event.clientY > bounds.bottom
+          e.clientX < b.left ||
+          e.clientX > b.right ||
+          e.clientY < b.top ||
+          e.clientY > b.bottom
         )
           modal.close();
       };
@@ -1630,14 +2027,29 @@
     function renderView(restore = false) {
       root.toggleAttribute("data-sky", !simple);
       stage.hidden =
+        reset.hidden =
         button("sky-location").hidden =
         button("close-prompt").hidden =
           simple;
+      expand.hidden = simple || !document.fullscreenEnabled;
+      view.hidden = false;
       view.setAttribute(
         "aria-label",
         simple ? "Return to sky" : "Use simple view",
       );
-      view.hidden = false;
+      if (simple) {
+        resize.disconnect();
+        sky?.destroy();
+        sky = undefined;
+        if (document.fullscreenElement === viewport) document.exitFullscreen();
+        el("simple-prompts").append(panel);
+        heading.textContent = "Prompt";
+      } else {
+        traced = true;
+        dialog.append(panel);
+        sky = nightSky(stage);
+        resize.observe(stage);
+      }
       const kind = el("prompt-type").value;
       select(
         restore && !simple
@@ -1645,17 +2057,6 @@
           : -1,
         true,
       );
-      if (simple) {
-        resize.disconnect();
-        stopSky?.();
-        stopSky = undefined;
-        el("simple-prompts").append(panel);
-        heading.textContent = "Prompt";
-      } else {
-        dialog.append(panel);
-        resize.observe(stage);
-        stopSky = nightSky(stage);
-      }
     }
     try {
       simple = localStorage.getItem(preference) === "true";
@@ -1679,10 +2080,14 @@
           );
       },
       destroy() {
+        cancelAnimationFrame(pendingPaint);
+        paths.replaceChildren();
         clearTimeout(hover);
         cancelAnimationFrame(animation);
         resize.disconnect();
-        stopSky?.();
+        sky?.destroy();
+        leaveFull();
+        if (document.fullscreenElement === viewport) document.exitFullscreen();
         document.removeEventListener("keydown", escape);
         document.removeEventListener("pointerdown", outside);
       },
@@ -1840,16 +2245,21 @@
   function initCaelum() {
     let state;
     let current;
+    let mounted = null;
     const pending = new WeakMap();
     function mount() {
       const panel = document.querySelector("[data-exercises]");
+      if (panel === mounted) return;
+      mounted = panel;
       current?.destroy();
       current = undefined;
+      document.getElementById("caelum-sky")?.remove();
       if (!panel) return;
       state ??= session(JSON.parse(panel.dataset.exercises));
       current = bindCaelum(state);
     }
     mount();
+    document.addEventListener("htmx:historyRestore", mount);
     document.addEventListener("htmx:beforeRequest", ({ detail }) => {
       if (detail.elt?.id !== "prompt-editor" || !detail.xhr) return;
       const text = current?.text();

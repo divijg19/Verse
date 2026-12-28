@@ -1307,10 +1307,19 @@ The check uses fresh browser contexts, real clipboard writes and downloads, and 
 storage and network failures. It also checks daily rollover, long Unicode cards, filtering,
 keyboard navigation, menu typography and layout stability across viewport sizes.
 
-Choose **Cosmos** above Home, then **Explore**. Select a star and a planet. Drag or use
-the arrow keys to rotate, scroll or pinch to zoom, and press 0 to reset. Escape returns
-one level. The Cosmos check covers all nine worlds, keyboard and touch navigation,
-reduced motion, the Home link and isolation of the page's assets.
+Choose **Cosmos** above Home. Tap the sky or press Enter to move into the deep field.
+Drag or use the arrow keys to pan. The two arrow buttons move between sectors,
+then between stellar regions inside a galaxy. Scroll or pinch to zoom, press 0
+to reset the view and Escape to go back one level. In the deep field, reset returns
+to sector 0 / 0. **Published works** lists the objects associated with the collection.
+Choose a title or **Surprise me**, then **Locate** to see its host galaxy.
+Each galaxy has two regions. Five consecutive sectors along a row or column
+cover all 25 galaxy designs. Published works appear at their assigned coordinates.
+The Cosmos check covers sector traversal, nine worlds in the opening region,
+phenomena, published objects, keyboard and touch navigation,
+reduced motion, Canvas fallback, the Home link and isolation of the page's assets.
+Set `VERSE_COSMOS_CATALOGUE=1` to also open all 550 catalogue destinations
+and verify unobstructed target centres at 320 × 568.
 
 The Caelum check exercises the sky, keyboard and touch input, simulated device location,
 permission denial, simple view, author prompts, copying, editor references and Focus Mode.

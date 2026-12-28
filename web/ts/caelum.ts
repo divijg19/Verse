@@ -163,16 +163,21 @@ function showReference(text: string) {
 export function initCaelum() {
   let state: ReturnType<typeof session> | undefined;
   let current: ReturnType<typeof bindCaelum> | undefined;
+  let mounted: HTMLElement | null = null;
   const pending = new WeakMap<XMLHttpRequest, string>();
   function mount() {
     const panel = document.querySelector<HTMLElement>("[data-exercises]");
+    if (panel === mounted) return;
+    mounted = panel;
     current?.destroy();
     current = undefined;
+    document.getElementById("caelum-sky")?.remove();
     if (!panel) return;
     state ??= session(JSON.parse(panel.dataset.exercises!));
     current = bindCaelum(state);
   }
   mount();
+  document.addEventListener("htmx:historyRestore", mount);
   document.addEventListener("htmx:beforeRequest", ({ detail }) => {
     if (detail.elt?.id !== "prompt-editor" || !detail.xhr) return;
     const text = current?.text();
