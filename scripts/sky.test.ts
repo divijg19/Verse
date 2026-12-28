@@ -1,5 +1,38 @@
 import { test, expect } from "bun:test";
 import { project, sidereal } from "../web/ts/sky";
+import {
+  aim,
+  arc,
+  home,
+  projectDirection,
+  rotate,
+  type Direction,
+} from "../web/ts/celestial";
+import { formation } from "../web/ts/constellation";
+
+test("slewing to any star keeps the dome rigid, including interrupted journeys", () => {
+  const dot = (a: Direction, b: Direction) =>
+    a.reduce((n, x, i) => n + x * b[i]!, 0);
+  for (const portrait of [false, true]) {
+    const stars = formation(portrait);
+    let camera = home;
+    for (const star of stars) {
+      const path = arc(camera, aim(star));
+      expect(path.angle).toBeLessThanOrEqual(Math.PI);
+      const middle = path.at(0.45);
+      for (const other of stars) {
+        expect(dot(rotate(star, middle), rotate(other, middle))).toBeCloseTo(
+          dot(star, other),
+          10,
+        );
+      }
+      const p = projectDirection(star, path.at(1), 1000);
+      expect(Math.hypot(p.x, p.y)).toBeLessThan(1e-8);
+      camera = middle;
+    }
+    expect(arc(camera, home).at(1)).toEqual(home);
+  }
+});
 
 test("local sidereal time follows longitude and Earth's rotation", () => {
   const j2000 = Date.UTC(2000, 0, 1, 12);

@@ -15,7 +15,7 @@ no algorithmic interference.
 - A recycle bin for soft-deleted work, which can always be brought back.
 - Streak tracking in UTC days and a monthly activity heatmap.
 - `Caelum`, a night sky with nine prompt stars. Choose one for a writing idea, exercise or word set, or switch to the compact generator. Sky positioning and prompt selection run locally. Word sets share a vocabulary with the reader’s Inkling.
-- `Cosmos`, a public galaxy above Home. Explore three star systems and nine worlds, each with a path back to a published poem when the collection has work to read.
+- `Cosmos`, a public sky above Home. Pan through a procedurally generated deep field, explore stellar regions and worlds, or find the celestial object assigned to each published work.
 - Lossless JSON export of the whole library, plus a Markdown rendering for reading.
 - Optional sharing: publish a work to a separate static reader's site, mint a private link for one
   person to suggest changes, or mint a public link that records every submission for review.

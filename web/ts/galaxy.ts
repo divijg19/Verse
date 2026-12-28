@@ -2,7 +2,7 @@ type Context = CanvasRenderingContext2D;
 const tau = Math.PI * 2;
 
 // Fixed seeds keep the same sky across visits and resolution changes.
-function random(seed: number) {
+export function random(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -78,10 +78,47 @@ export function flare(
   ctx.restore();
 }
 
+// A warped density field: narrow luminous strands divide large empty regions.
+// Bake the expensive noise once, independently of the moving foreground.
+export async function filaments(size: number) {
+  const ctx = layer(size),
+    image = ctx.createImageData(size, size);
+  const rng = random(138);
+  let slice = performance.now();
+  for (let j = 0; j < size; j++) {
+    if (size > 256 && performance.now() - slice > 5) {
+      await new Promise(requestAnimationFrame);
+      slice = performance.now();
+    }
+    for (let i = 0; i < size; i++) {
+      const x = i / size,
+        y = j / size;
+      const warp = clouds(x * 4, y * 4);
+      const n = clouds(5 * x + warp, 5 * y + warp * 0.7);
+      const fine = clouds(27 * x + 3 * n, 27 * y + 2 * warp);
+      const strand = Math.abs(n - 0.5 + (fine - 0.5) * 0.23);
+      const edge = Math.min(1, 9 * Math.min(x, y, 1 - x, 1 - y));
+      const light =
+        edge *
+        (0.1 + 0.9 * warp) *
+        (0.32 + fine) ** 3 *
+        (0.5 + rng()) *
+        (36 * Math.exp(-strand * 13) + 48 * Math.exp(-strand * 95));
+      const k = (j * size + i) * 4;
+      image.data[k] = light * (0.22 + warp * 0.83);
+      image.data[k + 1] = light * 0.74;
+      image.data[k + 2] = light * (1.68 - warp);
+      image.data[k + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return ctx.canvas;
+}
+
 export function sky(w: number, h: number) {
   const ctx = layer(w, h),
     rng = random(381);
-  ctx.fillStyle = "#030510";
+  ctx.fillStyle = "#010208";
   ctx.fillRect(0, 0, w, h);
   ctx.globalCompositeOperation = "lighter";
   for (let i = 0; i < 90; i++) {
@@ -92,14 +129,14 @@ export function sky(w: number, h: number) {
       x * w,
       y * h,
       Math.min(w, h) * (0.06 + rng() * 0.27),
-      i % 2 ? "#7236790a" : "#2d69c70c",
+      i % 2 ? "#5c353707" : "#2d69c709",
     );
   }
-  for (let i = 0; i < (w * h) / 360; i++) {
+  for (let i = 0; i < (w * h) / 230; i++) {
     const x = rng() * w,
       y = rng() * h,
       s = rng() ** 6;
-    ctx.globalAlpha = 0.25 + 0.7 * rng();
+    ctx.globalAlpha = 0.12 + 0.67 * rng();
     if (s > 0.981) flare(ctx, x, y, 0.6 + rng(), i % 2 ? "#90bcff" : "#ffce9a");
     else {
       ctx.fillStyle = i % 4 ? "#bfd7ff" : "#ffdfbf";
@@ -131,21 +168,21 @@ export async function spiral(size: number) {
       const a = Math.atan2(y, x) + Math.log(1 + r * 10) * 3.8;
       const u = r * Math.cos(a),
         v = r * Math.sin(a);
-      const n = clouds(11 * u, 11 * v),
+      const n = clouds(11 * u, 11 * v) * 0.63 + clouds(21 * x, 21 * y) * 0.37,
         fine = noise(x * 250, y * 250);
       const wave = Math.cos(2 * a + 4 * n + Math.sin(a * 3) * 0.32);
       const arms =
         (0.5 + 0.5 * wave) ** 3 +
         0.26 * (0.5 + 0.5 * Math.sin(4 * a + 6 * n)) ** 3;
-      const dust = Math.max(0, (n - 0.33) * 3.8) ** 2 * (0.65 + fine);
+      const dust = Math.max(0, (n - 0.32) * 3.4) ** 2 * (0.55 + fine);
       const fade = (1 - r) ** 2;
-      const blue = (0.21 + arms * 1.8) * dust * fade * (1 - Math.exp(-5 * r));
+      const blue = (0.42 + arms * 1.65) * dust * fade * (1 - Math.exp(-5 * r));
       const core = (1.6 + 1.7 * n) * Math.exp(-8 * r) * (0.15 + dust * 0.7);
       const rose = Math.max(0, noise(x * 28, y * 28) - 0.63) * blue;
       const k = 4 * (j * size + i);
-      d[k] = blue * 109 + core * 260 + rose * 650;
-      d[k + 1] = blue * 144 + core * 157 + rose * 40;
-      d[k + 2] = blue * 255 + core * 103 + rose * 310;
+      d[k] = blue * 97 + core * 246 + rose * 710;
+      d[k + 1] = blue * 158 + core * 158 + rose * 63;
+      d[k + 2] = blue * 234 + core * 78 + rose * 310;
       d[k + 3] = 255;
     }
   }
@@ -153,6 +190,10 @@ export async function spiral(size: number) {
   ctx.globalCompositeOperation = "lighter";
   ctx.translate(size / 2, size / 2);
   for (let i = 0; i < size * 64; i++) {
+    if (size > 384 && i % 512 === 0 && performance.now() - slice > 5) {
+      await new Promise(requestAnimationFrame);
+      slice = performance.now();
+    }
     const r = rng() ** 1.4 * 0.94;
     const a =
       (i % 2) * Math.PI -
@@ -174,31 +215,94 @@ export async function spiral(size: number) {
   return ctx.canvas;
 }
 
-// Bake a seamless longitude map and fixed lighting once per visit. Turning
-// the planet only shifts the sampled column, keeping the terminator still.
-export function world(kind: number, color: string) {
-  const size = 384,
-    ctx = layer(size),
-    image = ctx.createImageData(size, size);
+// Both renderers sample the same seamless surface. Alpha stores emission
+// rather than opacity, so lava remains visible on the night side.
+export type Surface = {
+  size: number;
+  columns: number;
+  pixels: Uint8ClampedArray<ArrayBuffer>;
+};
+function* terrainMap(kind: number, color: string, seed: number, size: number) {
   const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  const columns = 1024;
-  const terrain = new Float32Array(size * columns);
-  const longitude = new Uint16Array(size * size);
-  const light = new Float32Array(size * size);
-  const rim = new Float32Array(size * size);
+  const columns = size <= 128 ? 256 : size <= 320 ? 512 : 1024;
+  const pixels = new Uint8ClampedArray(size * columns * 4);
+  const rng = random(seed);
+  const frequency = 3.5 + rng() * 3,
+    bands = 33 + rng() * 48;
+  const warm = (rng() - 0.5) * 0.38;
+  const storm = rng() * 2 - 1,
+    latitude = rng() * 0.8 - 0.4;
+  const giant = kind % 3 === 1;
+  const sin = new Float32Array(columns),
+    cos = new Float32Array(columns);
+  for (let i = 0; i < columns; i++) {
+    sin[i] = Math.sin((i * tau) / columns);
+    cos[i] = Math.cos((i * tau) / columns);
+  }
+  const red = rgb[0]! * (1 + warm),
+    green = rgb[1]!,
+    blue = rgb[2]! * (1 - warm);
+  let start = performance.now();
   for (let j = 0; j < size; j++) {
+    if (size > 128 && performance.now() - start > 5) {
+      yield;
+      start = performance.now();
+    }
     const y = (2 * j) / size - 1,
       radius = Math.sqrt(1 - y * y);
     for (let i = 0; i < columns; i++) {
-      const lon = (i * tau) / columns;
-      const u = Math.sin(lon) * radius,
-        v = Math.cos(lon) * radius;
-      const n = clouds(u * 5 + kind * 4, y * 6 + v * 2);
-      const band = 0.5 + 0.5 * Math.sin(y * 59 + n * 8 + noise(u * 3, y * 9));
-      terrain[j * columns + i] = kind % 3 === 1 ? n * 0.6 + band * 0.4 : n;
+      const u = sin[i]! * radius,
+        v = cos[i]! * radius;
+      const n = clouds(
+        u * frequency + (seed & 65535) / 256,
+        y * frequency + v * 2 + (seed >>> 16) / 256,
+      );
+      const rock = clouds(36 * u + v * 17, 43 * y + n * 6);
+      const ridge = Math.abs(0.5 - n * 0.65 - rock * 0.35);
+      const k = (j * columns + i) * 4;
+      let value = 0.12 + n * 0.8 + rock * 0.66,
+        cloud = Math.max(0, rock - 0.66) * 240;
+      if (giant) {
+        const dx = i / columns - storm;
+        const d = (dx - Math.round(dx)) ** 2 * 120 + (y - latitude) ** 2 * 74;
+        const a = y * bands + n * 5 + rock * 2 + 5 / (1 + d * 5);
+        value =
+          0.72 + 0.24 * Math.sin(a) + 0.09 * Math.sin(a * 3.2) + 0.28 * rock;
+        cloud += Math.max(0, 0.52 - d) * 95;
+      } else if (kind === 0) {
+        value *= 0.55;
+        const heat = Math.max(0, 1 - ridge * 39);
+        pixels[k] = red * value + heat * 250;
+        pixels[k + 1] = green * value + heat * 120;
+        pixels[k + 2] = blue * value + heat * 22;
+        pixels[k + 3] = heat * 255;
+        continue;
+      } else if (kind === 3 || kind === 8) {
+        const water = n < (kind === 3 ? 0.57 : 0.47);
+        const ice = Math.max(0, Math.abs(y) + rock * 0.25 - 0.91) * 980;
+        const mist = Math.max(0, rock + n * 0.23 - 0.67) * 650 + ice;
+        pixels[k] = (water ? 18 : 120) * value + mist;
+        pixels[k + 1] = (water ? 86 : 151) * value + mist;
+        pixels[k + 2] = (water ? 153 : 85) * value + mist;
+        continue;
+      } else if (kind === 5) value += 0.12 - Math.max(0, 1 - ridge * 70) * 0.48;
+      else if (kind === 2) value += 0.08 * Math.sin(160 * n + rock * 14);
+      else value += 0.22 * (rock - 0.5);
+      pixels[k] = red * value + cloud;
+      pixels[k + 1] = green * value + cloud;
+      pixels[k + 2] = blue * value + cloud;
     }
   }
-  for (let j = 0; j < size; j++)
+  return { size, columns, pixels };
+}
+
+// All worlds at the same resolution share this projection. Keep only the
+// preview and the most recent detail size, including across window resizes.
+function projection(size: number, columns: number) {
+  const longitude = new Uint16Array(size * size);
+  const light = new Uint16Array(size * size),
+    rim = new Uint8ClampedArray(size * size);
+  for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
       const x = (2 * i) / size - 1,
         y = (2 * j) / size - 1,
@@ -207,32 +311,65 @@ export function world(kind: number, color: string) {
       const z = Math.sqrt(z2),
         k = j * size + i;
       longitude[k] = Math.round((1 + Math.atan2(x, z) / tau) * columns);
-      const sun = Math.max(0, z * 0.48 - x * 0.8 - y * 0.46);
-      light[k] = 0.035 + sun ** 0.7;
-      rim[k] = (1 - z) ** 3 * (0.12 + sun);
-      image.data[k * 4 + 3] = 255;
+      const sun = Math.max(0, z * 0.28 - x * 0.86 - y * 0.43);
+      light[k] = Math.round(255 * (0.035 + sun ** 0.7));
+      rim[k] = (1 - z) ** 3 * (0.12 + sun) * 215;
     }
+  }
+  return { size, longitude, light, rim };
+}
+const projections: ReturnType<typeof projection>[] = [];
+function canvasSphere({ size, columns, pixels }: Surface) {
+  const slot = size <= 128 ? 0 : 1;
+  if (projections[slot]?.size !== size)
+    projections[slot] = projection(size, columns);
+  const { longitude, light, rim } = projections[slot]!;
+  const ctx = layer(size),
+    image = ctx.createImageData(size, size);
   let last = NaN;
   return (phase: number) => {
     const shift = Math.round((phase * columns) / tau);
     if (last === shift) return ctx.canvas;
     last = shift;
-    for (let k = 0; k < light.length; k++) {
-      if (!light[k]) continue;
-      const height =
-        terrain[
-          Math.floor(k / size) * columns +
-            ((longitude[k]! + shift) & (columns - 1))
-        ]!;
-      const cloud = Math.max(0, height - 0.55) * 390;
-      for (let c = 0; c < 3; c++) {
-        image.data[k * 4 + c] =
-          (rgb[c]! * (0.28 + height * 1.15) + cloud) * light[k]! +
-          rim[k]! * 210 +
-          (c + 1) * 3;
+    const dst = image.data;
+    for (let j = 0, k = 0; j < size; j++)
+      for (let i = 0; i < size; i++, k++) {
+        if (!light[k]) continue;
+        const p = (j * columns + ((longitude[k]! + shift) & (columns - 1))) * 4;
+        const l = Math.max(light[k]!, pixels[p + 3]!) / 255,
+          edge = rim[k]!;
+        dst[k * 4] = pixels[p]! * l + edge * 0.64 + 3;
+        dst[k * 4 + 1] = pixels[p + 1]! * l + edge * 0.87 + 6;
+        dst[k * 4 + 2] = pixels[p + 2]! * l + edge + 9;
+        dst[k * 4 + 3] = 255;
       }
-    }
     ctx.putImageData(image, 0, 0);
     return ctx.canvas;
+  };
+}
+
+// A small fully shaded sphere is ready on the first frame. Only the active
+// scene advances its detail pass. Abandoned iterators own no timers or tasks.
+export function world(kind: number, color: string, seed: number, size: number) {
+  const preview = terrainMap(kind, color, seed, 128).next();
+  if (!preview.done) throw new Error("Incomplete world preview");
+  const detail = terrainMap(kind, color, seed, size);
+  let fallback: ReturnType<typeof canvasSphere> | undefined;
+  return {
+    surface: preview.value,
+    texture(phase: number) {
+      fallback ??= canvasSphere(this.surface);
+      return fallback(phase);
+    },
+    ready: false,
+    refine() {
+      if (this.ready) return;
+      const step = detail.next();
+      if (step.done) {
+        fallback = undefined;
+        this.surface = step.value;
+        this.ready = true;
+      }
+    },
   };
 }

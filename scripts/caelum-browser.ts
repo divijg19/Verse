@@ -26,15 +26,62 @@ try {
   const sky = "#caelum-sky";
   const modal = "#prompt-dialog:modal";
   await page.waitForSelector(sky);
+  const initialSize = page.viewportSize()!;
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.waitForFunction(() => {
+    const c = document.querySelector<HTMLCanvasElement>("#caelum-sky")!;
+    return c.width > 1800 && c.width * c.height <= 2400000;
+  });
+  await page.setViewportSize(initialSize);
   assert.equal(await page.locator(".prompt-star").count(), 9);
+  const paths = () =>
+    page
+      .locator("#star-lines path")
+      .evaluateAll((lines) => lines.map((line) => line.getAttribute("d")));
+  await page.evaluate(() => {
+    const target = document.querySelector("#screen");
+    document.dispatchEvent(
+      new CustomEvent("htmx:afterSwap", { detail: { target } }),
+    );
+  });
+  const originalLines = await paths();
+  assert.equal(originalLines.length, 11);
+  const coords = () =>
+    page.evaluate(() => {
+      const box = document
+        .querySelector("#prompt-sky")!
+        .getBoundingClientRect();
+      return [...document.querySelectorAll(".prompt-star")].map((star) => {
+        const b = star.getBoundingClientRect();
+        return {
+          x: b.left + b.width / 2 - box.left - box.width / 2,
+          y: b.top + b.height / 2 - box.top - box.height / 2,
+        };
+      });
+    });
+  const overhead = await coords();
   await page.hover(star("Openings"));
-  await page.waitForSelector("#star-caption");
-  assert.equal(await page.textContent("#star-caption span"), "Openings");
+  const aligned =
+    "#prompt-sky:not([data-moving]) .prompt-star[aria-pressed=true]";
+  await page.waitForSelector(aligned);
+  assert.equal(await page.textContent(aligned + " .star-tag"), "Openings");
+  const rotated = await coords();
+  assert.ok((await paths()).every((d, i) => d && d !== originalLines[i]));
+  assert.ok(Math.hypot(rotated[2]!.x, rotated[2]!.y) < 1);
+  assert.ok(
+    rotated.every(
+      (p, i) => Math.hypot(p.x - overhead[i]!.x, p.y - overhead[i]!.y) > 5,
+    ),
+  );
+  await click(star("Openings"));
+  await page.waitForSelector(modal);
+  assert.equal(await page.textContent("#prompt-heading"), "Openings");
+  await click("#close-prompt");
   await page.mouse.click(2, 2);
-  assert.ok(await page.isHidden("#star-choice"));
+  await page.waitForSelector("#prompt-sky:not([data-moving],[data-selected])");
   await page.hover(star("Concepts"));
-  await page.waitForSelector("#star-caption");
-  await click("#star-choice");
+  await page.waitForSelector(aligned);
+  await click(star("Concepts"));
   await page.waitForSelector(modal);
   assert.equal(await page.textContent("#prompt-heading"), "Concepts");
   const original = await prompt();
@@ -62,8 +109,8 @@ try {
   assert.equal(await page.locator(sky).count(), 0);
   assert.equal(await prompt(), original);
   await click("#sky-view");
-  await page.waitForSelector("#star-caption");
-  assert.equal(await page.textContent("#star-caption span"), "Concepts");
+  await page.waitForSelector(aligned);
+  assert.equal(await page.textContent(aligned + " .star-tag"), "Concepts");
   await click("#sky-view");
   await page.reload();
   await page.waitForSelector("#simple-prompts #again");
@@ -170,6 +217,8 @@ try {
   await page.keyboard.press("Escape");
   await page.locator('[hx-get="/caelum"]:visible').first().click();
   await page.waitForSelector(sky);
+  assert.equal((await paths()).length, 11);
+  assert.equal(await page.locator(sky).count(), 1);
   await page.locator(star("Word sets")).press("Enter");
   await page.waitForSelector(".composition");
   assert.equal(await page.textContent(".composition"), text);
@@ -203,15 +252,21 @@ try {
   touch.setDefaultTimeout(5000);
   touch.on("pageerror", (error) => errors.push(error));
   await touch.goto(root + "/caelum");
+  await touch.waitForSelector(sky);
+  await touch.tap("#sky-expand");
+  await touch.waitForSelector("#viewport:fullscreen");
+  assert.ok(await touch.isHidden("#mobile-nav"));
+  await touch.tap("#sky-expand");
   for (const kind of await touch
     .locator(".prompt-star")
     .evaluateAll((stars) => stars.map((star) => star.dataset.kind!))) {
     await touch.tap(star(kind));
     assert.ok(await touch.isHidden("#prompt-dialog"));
-    assert.equal(await touch.textContent("#star-caption span"), kind);
-    await touch.tap("#star-choice");
+    assert.equal(await touch.textContent(aligned + " .star-tag"), kind);
+    await touch.tap(star(kind));
     assert.equal(await touch.textContent("#prompt-heading"), kind);
     await touch.tap("#close-prompt");
+    await touch.tap("#sky-reset");
   }
   await mobile.close();
   assert.deepEqual(errors, []);

@@ -572,7 +572,7 @@ async function develop(config: ReturnType<typeof options>) {
             /\.templ$|static\/css\/.*\.css$/.test(path),
         ));
     const readerOnly =
-      /\/(activities|cosmos|galaxy|home|about|reading|calendar|public|studio|archive|share_studio|draft|discovery|games|status)\.ts$/;
+      /\/(activities|cosmos|galaxy|planet-gpu|universe|stardust|phenomena|home|about|reading|calendar|public|studio|archive|share_studio|draft|discovery|games|status)\.ts$/;
     const authorJS =
       vocabulary ||
       initial ||
@@ -580,7 +580,7 @@ async function develop(config: ReturnType<typeof options>) {
     const readerJS =
       has(readerOnly) ||
       vocabulary ||
-      has(/\/(share_card|inkling|prompts|activity_tools)\.ts$/);
+      has(/\/(share_card|inkling|prompts|activity_tools|celestial)\.ts$/);
     await Promise.all([
       js ? build(["bun", "scripts/build_js.ts"]) : undefined,
       css

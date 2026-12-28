@@ -67,23 +67,39 @@ could render the same core reader routes without hydrating them; its static outp
 an assembly step to discard duplicate work data and pass through the publisher's validation and
 fingerprinting. The existing publisher keeps those steps in one build.
 
-For v0.7.4, keep the Go publisher. Cosmos renders directly to Canvas 2D; a reactive framework
-would manage only a handful of controls. Adding Svelte would require component compilation
-and checking in CI. SvelteKit would also require prerendering, route and asset reconciliation
-under `/verse`, and validation of the assembled output. Either could retain static Cloudflare
-delivery. Neither change is needed for Cosmos.
-
 ### Cosmos
 
-`/cosmos` opens on **The Universe**. `web/ts/galaxy.ts` generates seeded star fields,
-spiral dust and terrain locally. `web/ts/cosmos.ts` projects the disk, orbits and rotating
-worlds. The renderer caches the disk, background and current world's terrain, caps the
-canvas resolution and suspends animation while hidden. Reduced motion starts paused.
+The opening spiral and filament field start with small previews and refine in
+animation-frame slices. Nebulae accumulate detail while visible. Black holes
+cache both faces of the accretion disk separately from the lens so the disk
+can tilt while the central shadow stays round.
+
+`/cosmos` opens on **The Universe**. The opening and deep field share a perspective
+camera. `web/ts/universe.ts` places five galaxies per sector from a catalogue of
+550 destinations: 25 galaxies, 100 star systems, 300 planets and 125 phenomena.
+Each galaxy has two regions. The same designs recur at distant addresses; adjacent
+sectors never share a design. A rolling 5 × 5 neighbourhood holds 125 placements.
+Returning to an evicted sector regenerates its positions. Published works are
+additional and belong to a specific address, including where designs recur.
+`web/ts/galaxy.ts` generates star fields, filaments, spiral dust and terrain locally.
+`web/ts/cosmos.ts` projects the galaxies, orbits and rotating worlds. A low-resolution
+world is available immediately; the renderer builds finer terrain in short passes
+only while that scene is active. `planet-gpu.ts` requests a low-power WebGPU
+device on the first planetary visit. It uploads the finished terrain once and
+updates the rotation uniform during movement. Canvas uses the same surface with
+cached projection and lighting when an adapter is unavailable, software-only or
+lost. Both paths reuse ring artwork. The renderer caps canvas resolution and
+suspends animation while hidden. Reduced motion starts paused.
 Each object has a native button. Home remains a regular link without scripting.
 
 The publisher fingerprints both Cosmos assets and validates them against the embedded bytes.
-Only the Cosmos page can load that pair. The nine worlds link in order to the first nine
-published works, cycling for smaller collections. An empty collection still has every world.
+Only the Cosmos page can load that pair. `stardust.ts` adds a decorative WebGL2 star volume over
+Canvas 2D. The underlying scene and navigation remain available if WebGL2 is unavailable
+or its context is lost. `phenomena.ts` draws the close views. Each published work's
+public ID seeds its object type, host and orbit independently of publication order.
+The Published works dialog reaches every work even when objects overlap. Locate
+returns to its host galaxy and focuses the matching button. Empty collections retain
+all generated destinations.
 
 Production JSON uses Go's `encoding/json/v2`. The export test compares bytes with the
 previous encoder. The HTTP response writer uses `json.DefaultOptionsV1` to preserve the
@@ -391,9 +407,14 @@ Focus:
 
 `templ/caelum_sky.templ` renders the star buttons and ships the [bright star catalog](internal/sky/README.md)
 only with Caelum. `web/ts/sky.ts` projects the stars onto a canvas in the author shell.
-`web/ts/constellation.ts` positions nine independent controls and their SVG connections.
-The star buttons stay in place while the luminous centres move, so the original and centred
-targets both work. Switching views moves one generator panel between a native dialog and the
+The sky uses at most 2.4 million backing pixels. Broad Milky Way glows share a
+lower-resolution layer projected with the same camera as the sharp stars.
+`web/ts/constellation.ts` rotates nine fixed directions with the sky. The same quaternion
+and projection position the catalog, buttons and curved SVG connections. Selecting a
+star centres it. Its label moves with the button, which opens the prompt on a second tap.
+Reset returns to the zenith. Repeated HTMX events for the same panel reuse the
+controller. New mounts replace cached SVG paths with exactly one set of connections.
+Switching views moves one generator panel between a native dialog and the
 inline surface. Leaving Caelum through HTMX disconnects the canvas, observers and event listeners.
 
 The authenticated author layout permits same-origin geolocation because an HTMX fragment
