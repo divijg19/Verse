@@ -106,6 +106,9 @@ templ PoemHistoryContent(ctx context.Context, history PoemHistory) {
 			<h2 class="pt-1 text-lg text-neutral-200">{ history.Title }</h2>
 			<article class="pt-3 whitespace-pre-wrap text-neutral-300">{ history.Current }</article>
 		</div>
+		if history.Latest != "" {
+			<a class="verse-history-nav" href={ history.Latest }>Latest history</a>
+		}
 		if len(history.Proposals) > 0 {
 			<p class="pt-2 text-[0.62rem] uppercase tracking-[0.18em] text-purple-400">
 				Suggestions from private links
@@ -148,6 +151,9 @@ templ PoemHistoryContent(ctx context.Context, history PoemHistory) {
 				}
 			</div>
 		}
+		if history.OlderProposals != "" {
+			<a class="verse-history-nav" href={ history.OlderProposals }>Older suggestions</a>
+		}
 		if len(history.PublicSubmissions) > 0 {
 			<p class="pt-2 text-[0.62rem] uppercase tracking-[0.18em] text-purple-400">
 				Public submissions
@@ -168,6 +174,9 @@ templ PoemHistoryContent(ctx context.Context, history PoemHistory) {
 				}
 			</div>
 		}
+		if history.OlderSubmissions != "" {
+			<a class="verse-history-nav" href={ history.OlderSubmissions }>Older submissions</a>
+		}
 		if len(history.Versions) == 0 {
 			<div class="verse-panel verse-history-card">
 				<p class="text-neutral-400">
@@ -177,7 +186,7 @@ templ PoemHistoryContent(ctx context.Context, history PoemHistory) {
 		} else {
 			<div class="space-y-3">
 				for _, v := range history.Versions {
-					<div class="verse-panel verse-history-entry">
+					<div id={ "draft-" + v.ID } class="verse-panel verse-history-entry">
 						<div class="flex flex-wrap items-center justify-between gap-3">
 							<div>
 								<p class="text-[0.62rem] uppercase tracking-[0.18em] text-neutral-500">
@@ -200,9 +209,15 @@ templ PoemHistoryContent(ctx context.Context, history PoemHistory) {
 							</form>
 						</div>
 						<pre class="pt-3 text-neutral-400">{ v.Content }</pre>
+						if v.FullURL != "" {
+							<a class="verse-history-nav" href={ v.FullURL }>Read full draft</a>
+						}
 					</div>
 				}
 			</div>
+		}
+		if history.OlderDrafts != "" {
+			<a class="verse-history-nav" href={ history.OlderDrafts }>Older drafts</a>
 		}
 	</div>
 }

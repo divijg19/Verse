@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/go-chi/chi/v5"
 
@@ -23,7 +24,19 @@ func PoemHistoryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	history, err := buildPoemHistory(r, poemID, "")
+	query := r.URL.Query()
+	params := url.Values{}
+	for _, key := range []string{"drafts", "proposals", "submissions", "draft"} {
+		if value := query.Get(key); value != "" {
+			id, ok := parseWorkID(value)
+			if !ok {
+				http.Error(w, "malformed history cursor", http.StatusBadRequest)
+				return
+			}
+			params.Set(key, id)
+		}
+	}
+	history, err := buildPoemHistory(r, poemID, "", params)
 	if err != nil {
 		writeHistoryError(w, r, poemID, err)
 		return
@@ -57,7 +70,7 @@ func RestorePoemVersionHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Re-render the history rather than redirecting to the work: the confirmation that the restore
 	// happened, and the new entry at the top proving it is undoable, are both worth seeing.
-	history, err := buildPoemHistory(r, poemID, "Draft restored.")
+	history, err := buildPoemHistory(r, poemID, "Draft restored.", nil)
 	if err != nil {
 		writeHistoryError(w, r, poemID, err)
 		return
@@ -69,7 +82,7 @@ func RestorePoemVersionHandler(w http.ResponseWriter, r *http.Request) {
 //
 // A soft-deleted poem is loaded without the deleted_at filter that GetPoem applies, because its
 // history has to stay reachable while the work itself is hidden from the library.
-func buildPoemHistory(r *http.Request, poemID, restored string) (templ.PoemHistory, error) {
+func buildPoemHistory(r *http.Request, poemID, restored string, params url.Values) (templ.PoemHistory, error) {
 	// GetPoemIncludingDeleted, not GetPoem: a soft-deleted work's history has to stay reachable
 	// while the work itself is hidden from the library.
 	poem, err := services.GetPoemIncludingDeleted(r.Context(), poemID)
@@ -77,14 +90,48 @@ func buildPoemHistory(r *http.Request, poemID, restored string) (templ.PoemHisto
 		return templ.PoemHistory{}, err
 	}
 
-	versions, err := services.ListPoemVersions(r.Context(), poemID)
+	const pageSize = 10
+	expanded := params.Get("draft")
+	params.Del("draft")
+	base := "/poem/" + poemID + "/history"
+	link := func(key, id string) string {
+		q := url.Values{}
+		for k, v := range params {
+			q[k] = v
+		}
+		q.Set(key, id)
+		return base + "?" + q.Encode()
+	}
+	var latest, olderDrafts, olderProposals, olderSubmissions string
+	if len(params) > 0 {
+		latest = base
+	}
+	versions, err := services.VersionPreviews(r.Context(), poemID, params.Get("drafts"), pageSize+1)
 	if err != nil {
 		return templ.PoemHistory{}, err
 	}
 
+	if len(versions) > pageSize {
+		versions = versions[:pageSize]
+		olderDrafts = link("drafts", versions[pageSize-1].ID)
+	}
 	views := make([]templ.PoemVersionView, 0, len(versions))
 	for _, v := range versions {
+		var fullURL string
+		if text := []rune(v.Content); len(text) > 512 {
+			if expanded == v.ID {
+				full, err := services.GetPoemVersion(r.Context(), poemID, v.ID)
+				if err != nil {
+					return templ.PoemHistory{}, err
+				}
+				v.Content = full.Content
+			} else {
+				v.Content = string(text[:512]) + "…"
+				fullURL = link("draft", v.ID) + "#draft-" + v.ID
+			}
+		}
 		views = append(views, templ.PoemVersionView{
+			FullURL:    fullURL,
 			ID:         v.ID,
 			PoemID:     v.PoemID,
 			Content:    v.Content,
@@ -93,9 +140,13 @@ func buildPoemHistory(r *http.Request, poemID, restored string) (templ.PoemHisto
 		})
 	}
 
-	proposals, err := services.ListWorkProposals(r.Context(), poemID)
+	proposals, err := services.WorkProposalsPage(r.Context(), poemID, params.Get("proposals"), pageSize+1)
 	if err != nil {
 		return templ.PoemHistory{}, err
+	}
+	if len(proposals) > pageSize {
+		proposals = proposals[:pageSize]
+		olderProposals = link("proposals", proposals[pageSize-1].ID)
 	}
 	proposalViews := make([]templ.ProposalView, 0, len(proposals))
 	for _, proposal := range proposals {
@@ -111,13 +162,18 @@ func buildPoemHistory(r *http.Request, poemID, restored string) (templ.PoemHisto
 		})
 	}
 
-	publicSubmissions, err := services.ListPublicSubmissions(r.Context(), poemID)
+	publicSubmissions, err := services.ListPublicSubmissionsPage(r.Context(), poemID, params.Get("submissions"), pageSize+1)
 	if err != nil {
 		return templ.PoemHistory{}, err
+	}
+	if len(publicSubmissions) > pageSize {
+		publicSubmissions = publicSubmissions[:pageSize]
+		olderSubmissions = link("submissions", publicSubmissions[pageSize-1].ID)
 	}
 	publicViews := publicSubmissionViews(publicSubmissions)
 
 	return templ.PoemHistory{
+		OlderDrafts: olderDrafts, OlderProposals: olderProposals, OlderSubmissions: olderSubmissions, Latest: latest,
 		PoemID:            poem.ID,
 		Title:             presenters.WorkTitle(poem.Content, presenters.TitleWidthWide),
 		Current:           poem.Content,

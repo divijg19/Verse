@@ -661,6 +661,11 @@ any migration you are unsure about, rather than relying on the provider's own ba
 
 ## Recovering work
 
+Database-backed History pages through drafts, suggestions and public submissions
+independently, ten at a time. Choose **Read full draft** for revisions longer
+than 512 characters. **Restore this draft** always restores the complete text.
+**Latest history** returns to the newest entries in all three lists.
+
 Three things can destroy a saved work, and all three are now recoverable:
 
 | What happened           | How to undo it                                                                                                           |
@@ -732,6 +737,13 @@ export VERSE_E2E_ALLOW_DESTRUCTIVE=1
 
 go test ./... -count=1
 ```
+
+With both disposable database gates set, run
+`VERSE_LOAD_TEST=1 go test ./tests -run '^TestLibraryLoad$' -count=1 -v`
+separately from QA. This clears the test library, inserts 10,000 synthetic works
+and measures 100 service calls each at 1, 5 and 10 clients. It reports pool
+acquisitions and P50/P95 for a mix of first pages, deep offsets and searches
+with no matches. These timings exclude HTTP and authentication.
 
 Three things to know:
 

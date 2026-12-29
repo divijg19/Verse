@@ -337,17 +337,29 @@ func RevokePrivateLink(ctx context.Context, poemID, linkID string) error {
 
 // ListWorkProposals returns a work's proposals, newest first.
 func ListWorkProposals(ctx context.Context, poemID string) ([]WorkProposal, error) {
+	return listWorkProposals(ctx, poemID, "", 0)
+}
+
+// WorkProposalsPage uses the full ordering tuple to break ties across pages.
+func WorkProposalsPage(ctx context.Context, poemID, before string, limit int) ([]WorkProposal, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	return listWorkProposals(ctx, poemID, before, limit)
+}
+
+func listWorkProposals(ctx context.Context, poemID, before string, limit int) ([]WorkProposal, error) {
 	if err := database.Require(); err != nil {
 		return nil, err
 	}
 
-	// Primary first within a link, then by last update. An updated submission must not stay pinned
-	// at its original created_at position in History.
 	rows, err := database.Pool.Query(ctx, `
         SELECT id, poem_id, link_id, branch, guest_name, content, created_at, updated_at, applied_at
         FROM work_proposals
         WHERE poem_id = $1
-        ORDER BY updated_at DESC, created_at DESC, id DESC`, poemID)
+        AND ($2::uuid IS NULL OR (updated_at,created_at,id) <
+             (SELECT updated_at,created_at,id FROM work_proposals WHERE poem_id=$1 AND id=$2))
+        ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT NULLIF($3::int,0)`, poemID, nullableCursor(before), limit)
 	if err != nil {
 		return nil, err
 	}
