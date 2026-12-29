@@ -4,6 +4,7 @@ import type { regionAt } from "./universe";
 export type Level =
   "opening" | "field" | "galaxy" | "system" | "world" | "phenomenon" | "work";
 export type Scene = {
+  located?: number;
   level: Level;
   region: ReturnType<typeof regionAt>;
   system: number;

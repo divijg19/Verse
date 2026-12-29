@@ -445,6 +445,18 @@ dd {
 dialog form button {
   color: var(--gold);
 }
+#collection input {
+  background: transparent;
+  color: inherit;
+  border: 1px solid #ffffff52;
+  padding: 0.6rem;
+  width: 100%;
+  font: inherit;
+}
+#collection [role="status"] {
+  font: 12px system-ui;
+  color: var(--muted);
+}
 .catalog {
   display: grid;
   max-height: 54vh;

@@ -63,8 +63,9 @@ export function initArchive(): void {
 
   const showMore = (): void => {
     const end = Math.min(matches.length, shown + pageSize);
+    const batch = document.createDocumentFragment();
     for (const { row, excerpt } of matches.slice(shown, end)) {
-      row.setAttribute("data-match", "");
+      batch.append(row);
       if (!highlight) continue;
       const text = excerpt?.textContent ?? "";
       const found = [...text.matchAll(highlight)];
@@ -81,6 +82,7 @@ export function initArchive(): void {
       content.append(text.slice(offset));
       excerpt.replaceChildren(content);
     }
+    list.append(batch);
     shown = end;
     more.hidden = shown === matches.length;
     status.textContent = shown
@@ -92,8 +94,7 @@ export function initArchive(): void {
 
   const filter = (): void => {
     results.scrollTop = 0;
-    for (const { row, excerpt } of matches.slice(0, shown)) {
-      row.removeAttribute("data-match");
+    for (const { excerpt } of matches.slice(0, shown)) {
       if (excerpt?.firstElementChild) excerpt.textContent = excerpt.textContent;
     }
     const query = input.value.trim();
@@ -124,12 +125,15 @@ export function initArchive(): void {
               ? [...rows].reverse()
               : rows;
       }
-      list.replaceChildren(...ordered.map((item) => item.row));
     }
+    // Keep the full static list for no-script readers. Once enhanced, only
+    // attach the requested pages, even when clearing the last filter.
+    list.replaceChildren();
     if (!filtered) {
-      matches = [];
-      more.hidden = true;
-      status.textContent = "";
+      matches = ordered;
+      highlight = null;
+      showMore();
+      if (more.hidden) status.textContent = "";
       return;
     }
     const seen = shelf.value === "unread" ? readIDs() : null;

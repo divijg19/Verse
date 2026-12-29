@@ -1,4 +1,4 @@
-import { collection, readIDs, saveButton, type Entry } from "./reading";
+import { collection, readIDs, saveButton } from "./reading";
 import { copyText } from "./share_card";
 import { cardStudio, fullText } from "./studio";
 import { announce, enterActivity, statusFor } from "./status";
@@ -16,13 +16,6 @@ export function home(cover: HTMLElement) {
   const homeNav = document.querySelector<HTMLElement>("[data-home-nav]")!;
   const back = get("return-home");
   homeNav.hidden = !saved;
-  let index: Promise<Entry[]> | undefined;
-  function entries() {
-    return (index ??= collection().catch((error) => {
-      index = undefined;
-      throw error;
-    }));
-  }
   const moduleFailed = new Error("Activities unavailable");
   let activities:
     Promise<ReturnType<typeof import("./activities").init>> | undefined;
@@ -84,7 +77,7 @@ export function home(cover: HTMLElement) {
             load(),
             stage.dataset.activity === "write"
               ? Promise.resolve([])
-              : entries(),
+              : collection(),
           ]);
           if (token !== request) return;
           announce(name, "");

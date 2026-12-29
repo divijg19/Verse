@@ -26,7 +26,14 @@ export interface Entry {
   published: string;
   length: number;
 }
-export async function collection(): Promise<Entry[]> {
+let entriesRequest: Promise<Entry[]> | undefined;
+export function collection(): Promise<Entry[]> {
+  return (entriesRequest ??= loadCollection().catch((error) => {
+    entriesRequest = undefined;
+    throw error;
+  }));
+}
+async function loadCollection(): Promise<Entry[]> {
   const index = new URL(document.body.dataset.index!, location.href);
   const response = await fetch(index);
   if (!response.ok) throw new Error("Collection unavailable");

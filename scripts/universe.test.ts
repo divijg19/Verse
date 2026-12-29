@@ -1,5 +1,25 @@
 import { expect, test } from "bun:test";
-import { galaxyAt, identity, regionAt, starMap } from "../web/ts/universe";
+import {
+  galaxyAt,
+  identity,
+  regionAt,
+  starMap,
+  workGroups,
+} from "../web/ts/universe";
+
+test("dense galaxies preserve every work and isolate a located identity", () => {
+  const works = Array.from({ length: 5000 }, (_, i) => identity(`public-${i}`));
+  const indices = works.flatMap((w, i) => (w.address === "0:0:0" ? [i] : []));
+  expect(indices.length).toBeGreaterThan(500);
+  const groups = workGroups(indices, works);
+  expect(groups.length).toBeLessThanOrEqual(10);
+  expect(groups.flat().sort((a, b) => a - b)).toEqual(indices);
+  for (const i of indices) {
+    const pinned = workGroups(indices, works, i);
+    expect(pinned[0]).toEqual([i]);
+    expect(pinned.length).toBeLessThanOrEqual(11);
+  }
+});
 
 test("the field evicts distant sectors and regenerates their exact contents", () => {
   const field = starMap();
