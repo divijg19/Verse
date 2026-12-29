@@ -1288,7 +1288,8 @@ exits with Escape.
 The bottom Share pill preselects the current work when opened from a reading page. Share itself
 has Home on the left and Archive at the bottom. On a reading page Another sits with Save and Copy.
 The Archive search box starts hidden and searches the rendered titles and excerpts
-without fetching `/search.json`. Broad searches show results in batches of 40. The complete
+without fetching `/search.json`. With JavaScript, both the full archive and
+search results appear in batches of 40. The complete
 unfiltered list of published works is available without JavaScript.
 
 For the same browser checks as CI, run `bun dev` with the default sample collection.
@@ -1307,6 +1308,10 @@ on an otherwise idle machine. It reports the time to the first animation callbac
 P50/P95 intervals for 60 keyboard turns per scene, estimated bytes for three
 RGBA surfaces, and post-GC heap, node and listener counts during 60 round trips.
 Use the same browser and hardware for comparisons. The heap excludes graphics memory.
+
+Run `bun scripts/collection-performance.ts` against the default sample servers to
+test archive filtering, catalogue paging, cluster selection and Locate with
+1,000 and 5,000 synthetic works. These fixtures live only in the test browser.
 
 The reader's last argument can also be a local mounted URL, e.g. `http://127.0.0.1:8814/verse`.
 The check uses fresh browser contexts, real clipboard writes and downloads, and simulated

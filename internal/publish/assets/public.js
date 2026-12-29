@@ -18,7 +18,14 @@
   function ids(key) {
     return get(key).split(",").filter(Boolean);
   }
-  async function collection() {
+  var entriesRequest;
+  function collection() {
+    return (entriesRequest ??= loadCollection().catch((error) => {
+      entriesRequest = undefined;
+      throw error;
+    }));
+  }
+  async function loadCollection() {
     const index = new URL(document.body.dataset.index, location.href);
     const response = await fetch(index);
     if (!response.ok) throw new Error("Collection unavailable");
@@ -691,13 +698,6 @@
     const homeNav = document.querySelector("[data-home-nav]");
     const back = get("return-home");
     homeNav.hidden = !saved;
-    let index;
-    function entries() {
-      return (index ??= collection().catch((error) => {
-        index = undefined;
-        throw error;
-      }));
-    }
     const moduleFailed = new Error("Activities unavailable");
     let activities;
     function load() {
@@ -755,7 +755,7 @@
               load(),
               stage.dataset.activity === "write"
                 ? Promise.resolve([])
-                : entries(),
+                : collection(),
             ]);
             if (token !== request) return;
             announce(name, "");
@@ -927,8 +927,9 @@
     let highlight = null;
     const showMore = () => {
       const end = Math.min(matches.length, shown + pageSize);
+      const batch = document.createDocumentFragment();
       for (const { row, excerpt } of matches.slice(shown, end)) {
-        row.setAttribute("data-match", "");
+        batch.append(row);
         if (!highlight) continue;
         const text = excerpt?.textContent ?? "";
         const found = [...text.matchAll(highlight)];
@@ -945,6 +946,7 @@
         content.append(text.slice(offset));
         excerpt.replaceChildren(content);
       }
+      list.append(batch);
       shown = end;
       more.hidden = shown === matches.length;
       status.textContent = shown
@@ -955,8 +957,7 @@
     };
     const filter = () => {
       results.scrollTop = 0;
-      for (const { row, excerpt } of matches.slice(0, shown)) {
-        row.removeAttribute("data-match");
+      for (const { excerpt } of matches.slice(0, shown)) {
         if (excerpt?.firstElementChild)
           excerpt.textContent = excerpt.textContent;
       }
@@ -988,12 +989,13 @@
                 ? [...rows].reverse()
                 : rows;
         }
-        list.replaceChildren(...ordered.map((item) => item.row));
       }
+      list.replaceChildren();
       if (!filtered) {
-        matches = [];
-        more.hidden = true;
-        status.textContent = "";
+        matches = ordered;
+        highlight = null;
+        showMore();
+        if (more.hidden) status.textContent = "";
         return;
       }
       const seen = shelf.value === "unread" ? readIDs() : null;

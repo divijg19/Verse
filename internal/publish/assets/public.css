@@ -1235,7 +1235,6 @@ option {
 .work-list {
   list-style: none;
 }
-.work-list[data-filtered] > :not([data-match]),
 .work-list:is([data-filtered], [data-sorted]) .month-label {
   display: none;
 }

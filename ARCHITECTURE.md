@@ -103,8 +103,10 @@ Only the Cosmos page can load that pair. `stardust.ts` adds a decorative WebGL2 
 Canvas 2D. The underlying scene and navigation remain available if WebGL2 is unavailable
 or its context is lost. `phenomena.ts` draws the close views. Each published work's
 public ID seeds its object type, host and orbit independently of publication order.
-The Published works dialog reaches every work even when objects overlap. Locate
-returns to its host galaxy and focuses the matching button. Empty collections retain
+Dense host galaxies use at most ten orbital groups plus a separate target for
+the located work. Clusters open a scoped list; Published works opens the full
+catalogue. Lists over 40 titles have filtering and progressive display. Locate
+returns to the original host galaxy and focuses the matching button. Empty collections retain
 all generated destinations.
 
 Production JSON uses Go's `encoding/json/v2`. The export test compares bytes with the

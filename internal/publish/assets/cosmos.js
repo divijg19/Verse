@@ -1464,6 +1464,36 @@ struct Vertex {
       phase: rng() * tau3,
     };
   }
+  function workGroups(indices, works, located) {
+    const groups = [];
+    const point = (i) => {
+      const { angle, radius } = works[i];
+      return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+    };
+    const centres = [];
+    for (const i of indices) {
+      if (i === located) continue;
+      const p = point(i);
+      let nearest = 0,
+        distance = Infinity;
+      centres.forEach((centre, j) => {
+        const d = (p.x - centre.x) ** 2 + (p.y - centre.y) ** 2;
+        if (d < distance) {
+          nearest = j;
+          distance = d;
+        }
+      });
+      if (groups.length >= 10 || (indices.length > 10 && distance < 0.2 ** 2))
+        groups[nearest].push(i);
+      else {
+        groups.push([i]);
+        centres.push(p);
+      }
+    }
+    if (located !== undefined && indices.includes(located))
+      groups.unshift([located]);
+    return groups;
+  }
 
   // web/ts/cosmos.ts
   var tau4 = Math.PI * 2;
@@ -1490,11 +1520,14 @@ struct Vertex {
   var collection = document.querySelector("#collection");
   var objects = document.querySelector("#objects");
   var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  var works = [...document.querySelectorAll(".catalog button")].map((link) => {
-    const object = identity(link.dataset.work);
-    link.dataset.object = object.type;
-    return { link, ...object };
-  });
+  var works = [...document.querySelectorAll(".catalog button")].map(
+    (link, i) => {
+      link.dataset.index = String(i);
+      const object = identity(link.dataset.work);
+      link.dataset.object = object.type;
+      return { link, ...object };
+    },
+  );
   var byGalaxy = new Map();
   works.forEach((work, i) => {
     const key = work.address;
@@ -1505,10 +1538,19 @@ struct Vertex {
     const { col, row, slot } = works[index];
     return regionAt(galaxyAt(col, row, slot), 0);
   }
+  var grouped = new WeakMap();
   function published(s) {
-    return s.region.number === 0
-      ? (byGalaxy.get(s.region.galaxy.address) ?? [])
-      : [];
+    if (s.region.number !== 0) return [];
+    let groups = grouped.get(s);
+    if (!groups) {
+      groups = workGroups(
+        byGalaxy.get(s.region.galaxy.address) ?? [],
+        works,
+        s.located,
+      );
+      grouped.set(s, groups);
+    }
+    return groups;
   }
   function systemName(s, i) {
     return `${s.region.galaxy.name} ${s.region.number + 1}${"ABCDE"[i]}`;
@@ -1750,10 +1792,51 @@ struct Vertex {
           if (systems[i]?.binary) flare(ctx, p.x + 7, p.y - 5, 1.8, "#ffe5b2");
         }
       }
-      published(s).forEach((i, j) => {
+      published(s).forEach((group, j) => {
+        const i = group[0];
         const work = works[i];
         const p = orbit(work.angle, work.radius);
-        if (work.type === "Spiral galaxy")
+        if (s === scene) {
+          let marker = p;
+          for (
+            let k = 1;
+            k <= 48 &&
+            locations.some(
+              (q, n) =>
+                n < count + j &&
+                (q.x - marker.x) ** 2 + (q.y - marker.y) ** 2 < 32 ** 2,
+            );
+            k++
+          ) {
+            const a = k * 2.4,
+              d = 14 * Math.sqrt(k);
+            marker = {
+              x: clamp(p.x + d * Math.cos(a), 25, w - 25),
+              y: clamp(p.y + d * Math.sin(a), 55, h - 65),
+            };
+          }
+          if (marker !== p) {
+            ctx.strokeStyle = "#ffdf974d";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(marker.x, marker.y);
+            ctx.stroke();
+            glow(ctx, marker.x, marker.y, 6, "#ffda81");
+          }
+          show(count + j, marker.x, marker.y);
+        }
+        if (group.length > 1) {
+          glow(ctx, p.x, p.y, 24, "#ffda8177");
+          for (let n = 0; n < Math.min(group.length, 8); n++)
+            flare(
+              ctx,
+              p.x + Math.cos(n * 2.4) * n,
+              p.y + Math.sin(n * 2.4) * n,
+              1.4,
+              "#fff1cc",
+            );
+        } else if (work.type === "Spiral galaxy")
           diskAt(p.x, p.y, 21, work.phase, 0.8, -0.52, 1, faintSpiral);
         else if (work.type === "Black hole")
           ctx.drawImage(shadow, p.x - 18, p.y - 18, 36, 36);
@@ -1763,7 +1846,6 @@ struct Vertex {
           if (work.type === "Binary")
             flare(ctx, p.x + 5, p.y - 4, 1, "#fff1cc");
         }
-        if (s === scene) show(count + j, p.x, p.y);
       });
       ctx.restore();
     }
@@ -2346,6 +2428,7 @@ struct Vertex {
       el.onclick = () => enter(level, index, n);
       objects.append(el);
       targets.push(el);
+      return el;
     }
     function update() {
       const s = scene,
@@ -2399,8 +2482,21 @@ struct Vertex {
           level.textContent = `${galaxy.shape} · ${number + 1}`;
           systems.forEach((_, i) => target(systemName(s, i), "system", i));
           sights.forEach((name, i) => target(name, "phenomenon", i));
-          published(s).forEach((i) => {
-            target(works[i].link.textContent, "work", i, true);
+          published(s).forEach((group) => {
+            const i = group[0];
+            const multiple = group.length > 1;
+            const el = target(
+              multiple
+                ? `${group.length} published works`
+                : works[i].link.textContent,
+              "work",
+              i,
+              true,
+            );
+            if (multiple) {
+              el.dataset.cluster = String(group.length);
+              el.onclick = () => openWorks(group);
+            }
           });
           break;
         case "system":
@@ -2578,12 +2674,10 @@ struct Vertex {
         },
       );
       navigate(
-        { ...initial, level: "galaxy", region },
+        { ...initial, level: "galaxy", region, located: index },
         { x: w / 2, y: h / 2 },
         true,
-        region.systems.length +
-          region.sights.length +
-          published(scene).indexOf(index),
+        region.systems.length + region.sights.length,
       );
       if (!travel) objects.querySelector(`[data-work="${index}"]`)?.focus();
     };
@@ -2591,22 +2685,76 @@ struct Vertex {
     button("next").onclick = () => cycle(1);
     button("help").onclick = () => guide.showModal();
     guide.onclose = request;
+    let openWorks;
     if (collection) {
+      let appendPage = function () {
+          const page = matches
+            .slice(shown, shown + 40)
+            .map((i) => works[i].link);
+          catalog.append(...page);
+          shown += page.length;
+          more.hidden = shown === matches.length;
+          count.textContent = search.hidden
+            ? ""
+            : `${shown} of ${matches.length} shown`;
+          return page[0];
+        },
+        filter = function () {
+          const query = search.value.trim().toLowerCase();
+          matches = query
+            ? scope.filter((i) =>
+                works[i].link.textContent.toLowerCase().includes(query),
+              )
+            : scope;
+          catalog.replaceChildren();
+          shown = 0;
+          appendPage();
+          catalog.scrollTop = 0;
+        };
       button("random-work").onclick = () => {
         collection.close();
-        const offset = scene.level === "work" && works.length > 1 ? 1 : 0;
-        const index = Math.floor(Math.random() * (works.length - offset));
-        enter("work", index + (offset && index >= scene.index ? 1 : 0), -1);
+        const choices =
+          scene.level === "work" && scope.length > 1
+            ? scope.filter((i) => i !== scene.index)
+            : scope;
+        enter("work", choices[Math.floor(Math.random() * choices.length)], -1);
       };
-      button("works").onclick = () => collection.showModal();
+      const catalog = collection.querySelector(".catalog");
+      const search = document.createElement("input");
+      search.type = "search";
+      search.placeholder = "Filter by title";
+      search.setAttribute("aria-label", search.placeholder);
+      const more = document.createElement("button");
+      more.type = "button";
+      more.textContent = "Show more";
+      const count = document.createElement("span");
+      count.setAttribute("role", "status");
+      catalog.before(search, count);
+      catalog.after(more);
+      const all = works.map((_, i) => i);
+      let scope = all,
+        matches = all,
+        shown = 0;
+      search.oninput = filter;
+      more.onclick = () => appendPage()?.focus();
+      openWorks = (group = all) => {
+        scope = group;
+        search.value = "";
+        search.hidden = scope.length <= 40;
+        collection.querySelector("h2").textContent =
+          group === all ? "Published works" : `Cluster · ${group.length} works`;
+        filter();
+        collection.showModal();
+      };
+      if (all.length > 40) filter();
+      button("works").onclick = () => openWorks();
       collection.onclose = request;
-      works.forEach(
-        ({ link }, i) =>
-          (link.onclick = () => {
-            collection.close();
-            enter("work", i, -1);
-          }),
-      );
+      catalog.onclick = (event) => {
+        const link = event.target.closest("button[data-index]");
+        if (!link) return;
+        collection.close();
+        enter("work", Number(link.dataset.index), -1);
+      };
     }
     const controls = document.querySelectorAll("#zoom button");
     controls[0].onclick = () => zoom(0.83);

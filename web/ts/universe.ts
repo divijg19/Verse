@@ -339,3 +339,40 @@ export function identity(id: string) {
     phase: rng() * tau,
   };
 }
+
+// Group in orbital coordinates so membership stays stable as the camera turns.
+// The located work always has its own button, even in a dense group.
+export function workGroups(
+  indices: number[],
+  works: readonly { angle: number; radius: number }[],
+  located?: number,
+) {
+  const groups: number[][] = [];
+  const point = (i: number) => {
+    const { angle, radius } = works[i]!;
+    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+  };
+  const centres: ReturnType<typeof point>[] = [];
+  for (const i of indices) {
+    if (i === located) continue;
+    const p = point(i);
+    let nearest = 0,
+      distance = Infinity;
+    centres.forEach((centre, j) => {
+      const d = (p.x - centre.x) ** 2 + (p.y - centre.y) ** 2;
+      if (d < distance) {
+        nearest = j;
+        distance = d;
+      }
+    });
+    if (groups.length >= 10 || (indices.length > 10 && distance < 0.2 ** 2))
+      groups[nearest]!.push(i);
+    else {
+      groups.push([i]);
+      centres.push(p);
+    }
+  }
+  if (located !== undefined && indices.includes(located))
+    groups.unshift([located]);
+  return groups;
+}
