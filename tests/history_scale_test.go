@@ -139,17 +139,18 @@ func TestConcurrentGuestReceipts(t *testing.T) {
 	}
 }
 
-// Opt-in timings against the same gated, package-scoped disposable schema as QA.
+// Always check concurrent reads. Opt in to the larger fixture for timings.
 func TestLibraryLoad(t *testing.T) {
-	if os.Getenv("VERSE_LOAD_TEST") != "1" {
-		t.Skip("set VERSE_LOAD_TEST=1 for the large fixture")
+	works, calls := 200, 10
+	if os.Getenv("VERSE_LOAD_TEST") == "1" {
+		works, calls = 10000, 100
 	}
 	connectTestDB(t)
 	truncatePoems(t)
 	ctx := t.Context()
 	_, err := database.Pool.Exec(ctx, `INSERT INTO poems (id,content,created_at)
 	SELECT gen_random_uuid(),repeat('September cloud ',64)||i,now()-i*interval '1 second'
-	FROM generate_series(1,10000)i`)
+	FROM generate_series(1,$1::int)i`, works)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +160,6 @@ func TestLibraryLoad(t *testing.T) {
 	for _, clients := range []int{1, 5, 10} {
 		before := database.Pool.Stat()
 		start := time.Now()
-		const calls = 100
 		times := make([]time.Duration, calls)
 		done := make(chan error, clients)
 		for client := range clients {
@@ -167,13 +167,21 @@ func TestLibraryLoad(t *testing.T) {
 				for i := client; i < calls; i += clients {
 					at := time.Now()
 					var err error
-					switch (client + i/clients) % 5 {
-					case 0:
-						_, err = services.SearchPoems(ctx, "absent", 100, 0)
-					case 1:
-						_, err = services.ListPoems(ctx, 100, 9000)
-					default:
-						_, err = services.ListPoems(ctx, 100, 0)
+					var got, want int
+					op := (client + i/clients) % 5
+					if op == 0 {
+						rows, readErr := services.SearchPoems(ctx, "absent", 100, 0)
+						got, err = len(rows), readErr
+					} else {
+						offset := 0
+						if op == 1 {
+							offset = works * 9 / 10
+						}
+						rows, readErr := services.ListPoems(ctx, 100, offset)
+						got, want, err = len(rows), min(100, works-offset), readErr
+					}
+					if err == nil && got != want {
+						err = fmt.Errorf("library returned %d rows, want %d", got, want)
 					}
 					if err != nil {
 						done <- err
@@ -191,6 +199,6 @@ func TestLibraryLoad(t *testing.T) {
 		}
 		after := database.Pool.Stat()
 		slices.Sort(times)
-		t.Logf("clients=%d ops/s=%.1f p50=%v p95=%v pool=%d empty acquisitions=%d cumulative acquire=%v canceled=%d", clients, calls/time.Since(start).Seconds(), times[49], times[94], after.MaxConns(), after.EmptyAcquireCount()-before.EmptyAcquireCount(), after.AcquireDuration()-before.AcquireDuration(), after.CanceledAcquireCount()-before.CanceledAcquireCount())
+		t.Logf("clients=%d ops/s=%.1f p50=%v p95=%v pool=%d empty acquisitions=%d cumulative acquire=%v canceled=%d", clients, float64(calls)/time.Since(start).Seconds(), times[calls/2-1], times[(95*calls+99)/100-1], after.MaxConns(), after.EmptyAcquireCount()-before.EmptyAcquireCount(), after.AcquireDuration()-before.AcquireDuration(), after.CanceledAcquireCount()-before.CanceledAcquireCount())
 	}
 }
