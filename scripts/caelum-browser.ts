@@ -215,6 +215,33 @@ try {
   await click("dialog .prompt-reference button:text('Dismiss')");
   assert.equal(await page.locator(".prompt-reference").count(), 0);
   await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.body.dataset.verseScrollLocks);
+  // An HTMX history snapshot clones nodes and a fresh swap can execute the
+  // editor script again. Both must preserve exactly one lock per open dialog.
+  await page.evaluate(async () => {
+    const src = document.querySelector<HTMLScriptElement>(
+      'script[src*="/static/js/editor.js"]',
+    )!.src;
+    const dialog = document.querySelector("[data-editor-overlay]")!;
+    dialog.replaceWith(dialog.cloneNode(true));
+    for (let n = 0; n < 3; n++) {
+      await new Promise<void>((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.onload = () => resolve();
+        script.onerror = () => reject(Error("Editor bundle reload failed"));
+        document.body.append(script);
+      });
+    }
+  });
+  await click("[data-editor-overlay-open]");
+  assert.equal(
+    await page.evaluate(() => document.body.dataset.verseScrollLocks),
+    "1",
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.body.dataset.verseScrollLocks);
+  assert.equal(await page.inputValue(base), "Existing draft" + text);
   await page.locator('[hx-get="/caelum"]:visible').first().click();
   await page.waitForSelector(sky);
   assert.equal((await paths()).length, 11);

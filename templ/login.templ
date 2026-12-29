@@ -14,7 +14,7 @@ templ Login(ctx context.Context, csrf string, errMessage string) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>Verse</title>
 			<meta name="robots" content="noindex, nofollow"/>
-			<link rel="stylesheet" href="/static/css/output.css"/>
+			<link rel="stylesheet" href={ authorAsset(ctx, "css/output.css") }/>
 			<style>
 				:root { color-scheme: dark; }
 				html, body { height: 100%; }

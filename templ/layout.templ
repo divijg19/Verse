@@ -7,8 +7,8 @@ templ Layout(surface string, content templ.Component) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>Verse</title>
-			<link rel="stylesheet" href="/static/css/output.css"/>
-			<script src="/static/js/htmx.min.js"></script>
+			<link rel="stylesheet" href={ authorAsset(ctx, "css/output.css") }/>
+			<script src={ authorAsset(ctx, "js/htmx.min.js") }></script>
 			<style>
 	:root {
 		color-scheme: dark;
@@ -706,8 +706,8 @@ templ Layout(surface string, content templ.Component) {
 					</div>
 				}
 			</div>
-			<script src="/static/js/navigation.js"></script>
-			<script src="/static/js/share.js"></script>
+			<script src={ authorAsset(ctx, "js/navigation.js") }></script>
+			<script src={ authorAsset(ctx, "js/share.js") }></script>
 		</body>
 	</html>
 }

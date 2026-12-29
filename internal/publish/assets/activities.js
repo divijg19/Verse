@@ -1,188 +1,175 @@
 // web/ts/activity_tools.ts
-var el = (id) => document.getElementById(id);
-var button = (id) => el(id);
-var field = (id) => el(id);
+var k = (n) => document.getElementById(n);
+var S = (n) => k(n);
+var O = (n) => k(n);
 
 // web/ts/status.ts
-var node = () => document.getElementById("activity-status");
-function statusFor(name) {
-  const status = node();
-  return status?.dataset.owner === name ? status : null;
+var K = () => document.getElementById("activity-status");
+function X(n) {
+  const y = K();
+  return y?.dataset.owner === n ? y : null;
 }
-function announce(name, message) {
-  const status = statusFor(name);
-  if (status) status.textContent = message;
+function q(n, y) {
+  const b = X(n);
+  if (b) b.textContent = y;
 }
 
 // web/ts/discovery.ts
-function discovery(list, today, { saveButton, readIDs }) {
-  let day = today();
-  const box = document.getElementById("discovery");
-  const key = "verse.reader.feature";
-  const n = Math.ceil(list.length / 4);
-  const pools = {
-    any: list,
-    new: list.slice(0, n),
-    old: list.slice(-n),
-    short: [...list].sort((a, b) => a.length - b.length).slice(0, n),
+function _(n, y, { saveButton: b, readIDs: v }) {
+  let a = y();
+  const i = document.getElementById("discovery");
+  const r = "verse.reader.feature";
+  const s = Math.ceil(n.length / 4);
+  const l = {
+    any: n,
+    new: n.slice(0, s),
+    old: n.slice(-s),
+    short: [...n].sort((t, c) => t.length - c.length).slice(0, s),
   };
-  let current = list[day % list.length];
+  let g = n[a % n.length];
   try {
-    const savedSelection = sessionStorage.getItem(key);
-    current = list.find((e) => `${day}:${e.id}` === savedSelection) ?? current;
+    const t = sessionStorage.getItem(r);
+    g = n.find((c) => `${a}:${c.id}` === t) ?? g;
   } catch {}
-  const save = saveButton(button("keep"), () => current.id);
-  const previous = [];
-  let pool = [];
-  let direction = "any";
-  function show(entry) {
-    current = entry;
-    save();
-    announce("wander", "");
-    box.hidden = false;
-    box.querySelector("h2").textContent = entry.title;
-    box.querySelector(".passage").textContent = entry.excerpt;
-    const date = box.querySelector("time");
-    date.dateTime = entry.published;
-    date.textContent = new Date(entry.published).toLocaleDateString("en-US", {
+  const f = b(S("keep"), () => g.id);
+  const p = [];
+  let e = [];
+  let o = "any";
+  function w(t) {
+    g = t;
+    f();
+    q("wander", "");
+    i.hidden = false;
+    i.querySelector("h2").textContent = t.title;
+    i.querySelector(".passage").textContent = t.excerpt;
+    const c = i.querySelector("time");
+    c.dateTime = t.published;
+    c.textContent = new Date(t.published).toLocaleDateString("en-US", {
       dateStyle: "long",
       timeZone: "UTC",
     });
-    document.getElementById("read-selection").href = entry.path;
-    button("previous").disabled = !previous.length;
+    document.getElementById("read-selection").href = t.path;
+    S("previous").disabled = !p.length;
     try {
-      sessionStorage.setItem(key, `${day}:${entry.id}`);
+      sessionStorage.setItem(r, `${a}:${t.id}`);
     } catch {}
   }
-  function draw() {
-    const seen = direction === "unread" ? readIDs() : null;
-    if (seen) pool = pool.filter((e) => !seen.has(e.id));
-    if (!pool.length) {
-      const choices = seen
-        ? list.filter((e) => !seen.has(e.id))
-        : pools[direction];
-      pool = choices.filter((e) => e !== current);
-      if (!pool.length) {
-        announce(
-          "wander",
-          choices.length ? "Only this work matches." : "No unread works.",
-        );
+  function C() {
+    const t = o === "unread" ? v() : null;
+    if (t) e = e.filter((A) => !t.has(A.id));
+    if (!e.length) {
+      const A = t ? n.filter((I) => !t.has(I.id)) : l[o];
+      e = A.filter((I) => I !== g);
+      if (!e.length) {
+        q("wander", A.length ? "Only this work matches." : "No unread works.");
         return;
       }
     }
-    previous.push(current);
-    if (previous.length > 30) previous.shift();
-    const pick = Math.floor(Math.random() * pool.length);
-    const entry = pool[pick];
-    pool[pick] = pool[pool.length - 1];
-    pool.pop();
-    show(entry);
+    p.push(g);
+    if (p.length > 30) p.shift();
+    const c = Math.floor(Math.random() * e.length);
+    const x = e[c];
+    e[c] = e[e.length - 1];
+    e.pop();
+    w(x);
   }
-  button("next").onclick = draw;
-  button("previous").onclick = () => {
-    const entry = previous.pop();
-    if (entry) {
-      pool = pool.filter((e) => e !== entry);
-      show(entry);
+  S("next").onclick = C;
+  S("previous").onclick = () => {
+    const t = p.pop();
+    if (t) {
+      e = e.filter((c) => c !== t);
+      w(t);
     }
   };
-  el("directions").onchange = (event) => {
-    direction = event.target.value;
-    pool = [];
-    draw();
+  k("directions").onchange = (t) => {
+    o = t.target.value;
+    e = [];
+    C();
   };
-  const resetUnread = () => {
-    if (direction === "unread") pool = [];
+  const M = () => {
+    if (o === "unread") e = [];
   };
-  window.addEventListener("historycleared", resetUnread);
-  window.addEventListener("storage", (event) => {
-    if (!event.key || (event.key === "verse.reader.read" && !event.newValue))
-      resetUnread();
+  window.addEventListener("historycleared", M);
+  window.addEventListener("storage", (t) => {
+    if (!t.key || (t.key === "verse.reader.read" && !t.newValue)) M();
   });
   document.getElementById("wander-tools").hidden = false;
-  if (list.length === 1) {
-    button("previous").hidden = button("next").hidden = true;
+  if (n.length === 1) {
+    S("previous").hidden = S("next").hidden = true;
     document.querySelector("[popovertarget=directions]").hidden = true;
   }
-  show(current);
+  w(g);
   return () => {
-    if (day === today()) return;
-    day = today();
-    previous.length = 0;
-    pool = [];
-    direction = "any";
-    el("directions").querySelector('[value="any"]').checked = true;
-    show(list[day % list.length]);
+    if (a === y()) return;
+    a = y();
+    p.length = 0;
+    e = [];
+    o = "any";
+    k("directions").querySelector('[value="any"]').checked = true;
+    w(n[a % n.length]);
   };
 }
 
 // web/ts/games.ts
-function games(list, today) {
-  let day = today();
-  const challenge = el("challenge"),
-    puzzle = el("puzzle"),
-    answer = el("answer"),
-    link = el("original");
-  const check = button("check"),
-    hint = button("hint"),
-    daily = button("daily"),
-    next = button("new-game");
-  let missing = false,
-    index = 0;
-  const tokens = (line) => [...line.matchAll(/\p{L}[\p{L}\p{M}’'-]*/gu)];
-  const sources = list.map((entry) => ({
-    entry,
-    lines: entry.excerpt
+function F(n, y) {
+  let b = y();
+  const v = k("challenge"),
+    a = k("puzzle"),
+    i = k("answer"),
+    r = k("original");
+  const s = S("check"),
+    l = S("hint"),
+    g = S("daily"),
+    f = S("new-game");
+  let p = false,
+    e = 0;
+  const o = (c) => [...c.matchAll(/\p{L}[\p{L}\p{M}’'-]*/gu)];
+  const w = n.map((c) => ({
+    entry: c,
+    lines: c.excerpt
       .replace(/(?:\.\.\.|…)$/u, "…")
       .split(
         `
 `,
       )
-      .map((line) => line.trim())
-      .filter((line) => line && !line.endsWith("…")),
+      .map((x) => x.trim())
+      .filter((x) => x && !x.endsWith("…")),
   }));
-  const fragments = sources.filter(
-    (s) => new Set(s.lines.slice(0, 6)).size >= 3,
-  );
-  const blanks = sources.filter((s) =>
-    s.lines.some((line) => tokens(line).length >= 3),
-  );
-  function start(isDaily) {
-    day = today();
-    const pool = missing ? blanks : fragments;
-    puzzle.replaceChildren();
-    answer.textContent = "";
-    link.hidden = true;
-    check.hidden = missing || !pool.length;
-    hint.hidden = next.hidden = daily.hidden = !pool.length;
-    if (!pool.length) {
-      challenge.textContent = "No suitable excerpts yet.";
+  const C = w.filter((c) => new Set(c.lines.slice(0, 6)).size >= 3);
+  const M = w.filter((c) => c.lines.some((x) => o(x).length >= 3));
+  function t(c) {
+    b = y();
+    const x = p ? M : C;
+    a.replaceChildren();
+    i.textContent = "";
+    r.hidden = true;
+    s.hidden = p || !x.length;
+    l.hidden = f.hidden = g.hidden = !x.length;
+    if (!x.length) {
+      v.textContent = "No suitable excerpts yet.";
       return;
     }
-    index = isDaily
-      ? day % pool.length
-      : (index + 1 + Math.floor(Math.random() * (pool.length - 1))) %
-        pool.length;
-    next.hidden = pool.length === 1;
-    const { entry, lines } = pool[index];
-    link.href = entry.path;
-    const finish = (message) => {
-      answer.textContent = message;
-      link.hidden = false;
-      hint.hidden = check.hidden = true;
-      for (const b of puzzle.querySelectorAll("button")) b.disabled = true;
-      link.focus();
+    e = c
+      ? b % x.length
+      : (e + 1 + Math.floor(Math.random() * (x.length - 1))) % x.length;
+    f.hidden = x.length === 1;
+    const { entry: A, lines: I } = x[e];
+    r.href = A.path;
+    const z = (h) => {
+      i.textContent = h;
+      r.hidden = false;
+      l.hidden = s.hidden = true;
+      for (const u of a.querySelectorAll("button")) u.disabled = true;
+      r.focus();
     };
-    if (missing) {
-      const line = lines.find((l) => tokens(l).length >= 3);
-      const candidates = tokens(line).slice(1);
-      const word = candidates.sort((a, b) => b[0].length - a[0].length)[0];
-      const correct = word[0];
-      challenge.textContent =
-        line.slice(0, word.index) +
-        "____" +
-        line.slice(word.index + correct.length);
-      const alternatives = [
+    if (p) {
+      const h = I.find((j) => o(j).length >= 3);
+      const u = o(h).slice(1);
+      const L = u.sort((j, D) => D[0].length - j[0].length)[0];
+      const H = L[0];
+      v.textContent =
+        h.slice(0, L.index) + "____" + h.slice(L.index + H.length);
+      const W = [
         "silence",
         "garden",
         "morning",
@@ -190,351 +177,331 @@ function games(list, today) {
         "window",
         "river",
         "light",
-      ].filter((w) => w !== correct.toLowerCase());
-      const offset = index % alternatives.length;
-      const choices = [
-        alternatives[offset],
-        alternatives[(offset + 2) % alternatives.length],
-      ];
-      choices.splice((index + day) % 3, 0, correct);
-      for (const choice of choices) {
-        const b = document.createElement("button");
-        b.textContent = choice;
-        b.onclick = () => {
-          challenge.textContent = line;
-          finish(
-            choice === correct
-              ? "Exactly."
-              : `The original word was “${correct}”.`,
-          );
+      ].filter((j) => j !== H.toLowerCase());
+      const R = e % W.length;
+      const U = [W[R], W[(R + 2) % W.length]];
+      U.splice((e + b) % 3, 0, H);
+      for (const j of U) {
+        const D = document.createElement("button");
+        D.textContent = j;
+        D.onclick = () => {
+          v.textContent = h;
+          z(j === H ? "Exactly." : `The original word was “${H}”.`);
         };
-        puzzle.append(b);
+        a.append(D);
       }
-      hint.onclick = () => {
-        answer.textContent = `Starts with ${correct.match(/^\P{M}\p{M}*/u)?.[0]}.`;
+      l.onclick = () => {
+        i.textContent = `Starts with ${H.match(/^\P{M}\p{M}*/u)?.[0]}.`;
       };
       return;
     }
-    const original = lines.slice(0, 6);
-    const order = [...original];
-    let seed = day + index;
-    for (let i = order.length - 1; i > 0; i--) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const j = Math.floor(
-        (isDaily ? seed / 2 ** 32 : Math.random()) * (i + 1),
-      );
-      [order[i], order[j]] = [order[j], order[i]];
+    const m = I.slice(0, 6);
+    const d = [...m];
+    let T = b + e;
+    for (let h = d.length - 1; h > 0; h--) {
+      T = (Math.imul(T, 1664525) + 1013904223) >>> 0;
+      const u = Math.floor((c ? T / 2 ** 32 : Math.random()) * (h + 1));
+      [d[h], d[u]] = [d[u], d[h]];
     }
-    if (order.every((line, i) => line === original[i]))
-      order.push(order.shift());
-    challenge.textContent =
-      "Select two lines to swap them into the original order.";
-    let selected = -1;
-    for (let i = 0; i < order.length; i++) {
-      const b = document.createElement("button");
-      b.textContent = order[i];
-      b.setAttribute("aria-pressed", "false");
-      b.draggable = true;
-      b.ondragstart = (event) => {
-        event.dataTransfer?.setData("text/plain", b.textContent);
-        if (selected !== -1 && selected !== i)
-          puzzle.children[selected].click();
-        if (selected !== i) b.click();
+    if (d.every((h, u) => h === m[u])) d.push(d.shift());
+    v.textContent = "Select two lines to swap them into the original order.";
+    let E = -1;
+    for (let h = 0; h < d.length; h++) {
+      const u = document.createElement("button");
+      u.textContent = d[h];
+      u.setAttribute("aria-pressed", "false");
+      u.draggable = true;
+      u.ondragstart = (L) => {
+        L.dataTransfer?.setData("text/plain", u.textContent);
+        if (E !== -1 && E !== h) a.children[E].click();
+        if (E !== h) u.click();
       };
-      b.ondragover = (event) => event.preventDefault();
-      b.ondragend = () => {
-        if (selected === i) b.click();
+      u.ondragover = (L) => L.preventDefault();
+      u.ondragend = () => {
+        if (E === h) u.click();
       };
-      b.ondrop = (event) => {
-        event.preventDefault();
-        if (selected !== -1) b.click();
+      u.ondrop = (L) => {
+        L.preventDefault();
+        if (E !== -1) u.click();
       };
-      b.onclick = () => {
-        if (selected < 0) {
-          selected = i;
-          b.setAttribute("aria-pressed", "true");
+      u.onclick = () => {
+        if (E < 0) {
+          E = h;
+          u.setAttribute("aria-pressed", "true");
           return;
         }
-        const first = puzzle.children[selected];
-        first.setAttribute("aria-pressed", "false");
-        [order[selected], order[i]] = [order[i], order[selected]];
-        first.textContent = order[selected];
-        b.textContent = order[i];
-        selected = -1;
-        answer.textContent = "";
+        const L = a.children[E];
+        L.setAttribute("aria-pressed", "false");
+        [d[E], d[h]] = [d[h], d[E]];
+        L.textContent = d[E];
+        u.textContent = d[h];
+        E = -1;
+        i.textContent = "";
       };
-      puzzle.append(b);
+      a.append(u);
     }
-    hint.onclick = () => {
-      const i = order.findIndex((s, i) => s !== original[i]);
-      answer.textContent =
-        i < 0 ? "All lines are in place." : `Line ${i + 1}: ${original[i]}`;
+    l.onclick = () => {
+      const h = d.findIndex((u, L) => u !== m[L]);
+      i.textContent =
+        h < 0 ? "All lines are in place." : `Line ${h + 1}: ${m[h]}`;
     };
-    check.onclick = () => {
-      if (order.every((s, i) => s === original[i]))
-        finish(`In the original order · ${entry.title}`);
-      else
-        answer.textContent =
-          "A different arrangement. Try again or take a hint.";
+    s.onclick = () => {
+      if (d.every((h, u) => h === m[u]))
+        z(`In the original order · ${A.title}`);
+      else i.textContent = "A different arrangement. Try again or take a hint.";
     };
   }
-  for (const input of document.querySelectorAll("[name=game]"))
-    input.onchange = () => {
-      missing = input.value === "missing";
-      start(true);
+  for (const c of document.querySelectorAll("[name=game]"))
+    c.onchange = () => {
+      p = c.value === "missing";
+      t(true);
     };
-  daily.onclick = () => start(true);
-  next.onclick = () => start(false);
-  start(true);
+  g.onclick = () => t(true);
+  f.onclick = () => t(false);
+  t(true);
   return () => {
-    if (day !== today()) start(true);
+    if (b !== y()) t(true);
   };
 }
 
 // web/ts/draft.ts
-function writing({ cardStudio, fullText, copyText }) {
-  const title = field("draft-title"),
-    body = el("draft-body"),
-    byline = field("byline"),
-    persist = field("persist");
-  const key = "verse.reader.draft";
-  const note = el("storage-note");
-  const draft = () => ({
+function N({ cardStudio: n, fullText: y, copyText: b }) {
+  const v = O("draft-title"),
+    a = k("draft-body"),
+    i = O("byline"),
+    r = O("persist");
+  const s = "verse.reader.draft";
+  const l = k("storage-note");
+  const g = () => ({
     personal: true,
-    title: title.value,
-    body: body.value,
-    byline: byline.value,
+    title: v.value,
+    body: a.value,
+    byline: i.value,
     address: "",
     published: "",
   });
-  const hasText = () => !!(body.value || title.value || byline.value);
-  const card = el("draft-card");
-  const show = cardStudio(card);
-  let unavailable = false;
-  let lastStored = null;
-  function warn(message) {
-    unavailable = true;
-    note.textContent = message;
-    announce("write", message);
+  const f = () => !!(a.value || v.value || i.value);
+  const p = k("draft-card");
+  const e = n(p);
+  let o = false;
+  let w = null;
+  function C(m) {
+    o = true;
+    l.textContent = m;
+    q("write", m);
   }
-  function saved() {
-    note.textContent = persist.checked
+  function M() {
+    l.textContent = r.checked
       ? "Saved in this browser."
       : "Kept in this tab until closed.";
-    if (unavailable) announce("write", "");
-    unavailable = false;
+    if (o) q("write", "");
+    o = false;
   }
-  function write(target) {
-    const raw = hasText()
+  function t(m) {
+    const d = f()
       ? JSON.stringify({
-          title: title.value,
-          body: body.value,
-          byline: byline.value,
+          title: v.value,
+          body: a.value,
+          byline: i.value,
         })
       : null;
-    if (raw === null) target.removeItem(key);
-    else target.setItem(key, raw);
-    return raw;
+    if (d === null) m.removeItem(s);
+    else m.setItem(s, d);
+    return d;
   }
-  function count() {
-    el("word-count").textContent =
-      `${body.value.match(/\S+/gu)?.length ?? 0} words`;
+  function c() {
+    k("word-count").textContent =
+      `${a.value.match(/\S+/gu)?.length ?? 0} words`;
   }
-  function save() {
-    count();
-    const storage = persist.checked ? "localStorage" : "sessionStorage";
+  function x() {
+    c();
+    const m = r.checked ? "localStorage" : "sessionStorage";
     try {
-      const target = window[storage];
-      if (persist.checked && target.getItem(key) !== lastStored) {
-        persist.checked = false;
-        save();
-        if (!unavailable) {
-          note.textContent =
+      const d = window[m];
+      if (r.checked && d.getItem(s) !== w) {
+        r.checked = false;
+        x();
+        if (!o) {
+          l.textContent =
             "The saved draft changed in another tab. This copy stays in this tab.";
-          announce("write", note.textContent);
+          q("write", l.textContent);
         }
         return;
       }
-      const raw = write(target);
-      if (persist.checked) lastStored = raw;
-      saved();
+      const T = t(d);
+      if (r.checked) w = T;
+      M();
     } catch {
-      warn("Cannot save changes. Export before leaving.");
+      C("Cannot save changes. Export before leaving.");
     }
   }
-  persist.checked = false;
-  for (const storage of ["sessionStorage", "localStorage"]) {
+  r.checked = false;
+  for (const m of ["sessionStorage", "localStorage"]) {
     try {
-      const raw = window[storage].getItem(key);
-      if (raw === null) continue;
-      const data = JSON.parse(raw);
+      const d = window[m].getItem(s);
+      if (d === null) continue;
+      const T = JSON.parse(d);
       if (
-        typeof data.body !== "string" ||
-        typeof data.title !== "string" ||
-        typeof data.byline !== "string"
+        typeof T.body !== "string" ||
+        typeof T.title !== "string" ||
+        typeof T.byline !== "string"
       )
         throw Error();
-      title.value = data.title;
-      body.value = data.body;
-      byline.value = data.byline;
-      persist.checked = storage === "localStorage";
-      if (persist.checked) lastStored = raw;
-      unavailable = false;
-      announce("write", "");
+      v.value = T.title;
+      a.value = T.body;
+      i.value = T.byline;
+      r.checked = m === "localStorage";
+      if (r.checked) w = d;
+      o = false;
+      q("write", "");
       break;
     } catch {
-      warn("Could not recover a draft. Export before leaving.");
+      C("Could not recover a draft. Export before leaving.");
     }
   }
-  if (!unavailable) saved();
-  count();
-  body.onfocus = () => body.scrollIntoView({ block: "nearest" });
-  for (const input of [title, body, byline]) input.oninput = save;
-  persist.onchange = () => {
-    const keeping = persist.checked;
+  if (!o) M();
+  c();
+  a.onfocus = () => a.scrollIntoView({ block: "nearest" });
+  for (const m of [v, a, i]) m.oninput = x;
+  r.onchange = () => {
+    const m = r.checked;
     try {
-      const target = keeping ? localStorage : sessionStorage;
-      const before = target.getItem(key);
-      if (
-        keeping &&
-        before &&
-        !confirm("Replace the draft saved on this device?")
-      ) {
-        persist.checked = false;
+      const d = m ? localStorage : sessionStorage;
+      const T = d.getItem(s);
+      if (m && T && !confirm("Replace the draft saved on this device?")) {
+        r.checked = false;
         return;
       }
-      const raw = write(target);
+      const E = t(d);
       try {
-        if (target.getItem(key) !== raw) throw Error();
-        if (keeping) sessionStorage.removeItem(key);
-        else if (localStorage.getItem(key) === lastStored)
-          localStorage.removeItem(key);
-      } catch (error) {
-        if (target.getItem(key) === raw) {
-          if (before === null) target.removeItem(key);
-          else target.setItem(key, before);
+        if (d.getItem(s) !== E) throw Error();
+        if (m) sessionStorage.removeItem(s);
+        else if (localStorage.getItem(s) === w) localStorage.removeItem(s);
+      } catch (h) {
+        if (d.getItem(s) === E) {
+          if (T === null) d.removeItem(s);
+          else d.setItem(s, T);
         }
-        throw error;
+        throw h;
       }
-      lastStored = keeping ? raw : null;
-      saved();
+      w = m ? E : null;
+      M();
     } catch {
-      persist.checked = !keeping;
-      warn("Unable to change storage. Check browser settings.");
+      r.checked = !m;
+      C("Unable to change storage. Check browser settings.");
     }
   };
-  button("clear-draft").onclick = () => {
-    if (hasText() && !confirm("Permanently clear your draft?")) return;
+  S("clear-draft").onclick = () => {
+    if (f() && !confirm("Permanently clear your draft?")) return;
     try {
-      sessionStorage.removeItem(key);
-      if (persist.checked && localStorage.getItem(key) === lastStored) {
-        localStorage.removeItem(key);
-        lastStored = null;
+      sessionStorage.removeItem(s);
+      if (r.checked && localStorage.getItem(s) === w) {
+        localStorage.removeItem(s);
+        w = null;
       }
-      title.value = body.value = byline.value = "";
-      show(null);
-      count();
-      announce("write", "");
-      unavailable = false;
-      persist.checked = false;
-      note.textContent = "Draft cleared.";
+      v.value = a.value = i.value = "";
+      e(null);
+      c();
+      q("write", "");
+      o = false;
+      r.checked = false;
+      l.textContent = "Draft cleared.";
     } catch {
-      warn("Could not clear browser storage.");
+      C("Could not clear browser storage.");
     }
   };
-  const focus = button("writing-focus");
-  focus.onclick = () => {
-    const on = el("write").toggleAttribute("data-expanded");
-    focus.textContent = on ? "Done" : "Focus";
-    focus.setAttribute("aria-pressed", String(on));
-    body.focus();
+  const A = S("writing-focus");
+  A.onclick = () => {
+    const m = k("write").toggleAttribute("data-expanded");
+    A.textContent = m ? "Done" : "Focus";
+    A.setAttribute("aria-pressed", String(m));
+    a.focus();
   };
-  document.addEventListener("keydown", (event) => {
+  document.addEventListener("keydown", (m) => {
     if (
-      event.key === "Escape" &&
-      el("write").hasAttribute("data-expanded") &&
+      m.key === "Escape" &&
+      k("write").hasAttribute("data-expanded") &&
       !document.querySelector(":popover-open") &&
-      card.hidden
+      p.hidden
     )
-      focus.click();
+      A.click();
   });
-  const back = button("back-to-draft");
-  back.onclick = () => {
-    show(null);
-    card.hidden = true;
-    el("draft").hidden = false;
-    body.focus();
+  const I = S("back-to-draft");
+  I.onclick = () => {
+    e(null);
+    p.hidden = true;
+    k("draft").hidden = false;
+    a.focus();
   };
-  const native = button("share-draft");
-  native.hidden = typeof navigator.share !== "function";
-  el("draft-export").onclick = async (event) => {
-    const action = event.target;
-    if (!(action instanceof HTMLButtonElement)) return;
-    el("draft-export").hidePopover();
-    const work = draft();
-    const text = fullText(work);
-    if (!work.body.trim() && !work.title.trim()) {
-      announce("write", "Write something first.");
-      body.focus();
+  const z = S("share-draft");
+  z.hidden = typeof navigator.share !== "function";
+  k("draft-export").onclick = async (m) => {
+    const d = m.target;
+    if (!(d instanceof HTMLButtonElement)) return;
+    k("draft-export").hidePopover();
+    const T = g();
+    const E = y(T);
+    if (!T.body.trim() && !T.title.trim()) {
+      q("write", "Write something first.");
+      a.focus();
       return;
     }
-    const report = (message) => {
-      if (!el("write").hidden && card.hidden && !unavailable)
-        announce("write", message);
+    const h = (u) => {
+      if (!k("write").hidden && p.hidden && !o) q("write", u);
     };
-    report("");
-    switch (action.id) {
+    h("");
+    switch (d.id) {
       case "copy-draft":
-        report(
-          (await copyText(text))
+        h(
+          (await b(E))
             ? "Copied."
             : "Could not copy. Select the text to copy it.",
         );
         break;
       case "download-draft": {
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(
-          new Blob([text], { type: "text/plain;charset=utf-8" }),
+        const u = document.createElement("a");
+        u.href = URL.createObjectURL(
+          new Blob([E], { type: "text/plain;charset=utf-8" }),
         );
-        link.download = "verse.txt";
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        u.download = "verse.txt";
+        u.click();
+        setTimeout(() => URL.revokeObjectURL(u.href), 1000);
         break;
       }
       case "share-draft":
         try {
-          await navigator.share({ text });
-        } catch (error) {
-          if (!(error instanceof DOMException && error.name === "AbortError"))
-            report("Sharing unavailable.");
+          await navigator.share({ text: E });
+        } catch (u) {
+          if (!(u instanceof DOMException && u.name === "AbortError"))
+            h("Sharing unavailable.");
         }
         break;
       case "make-card":
-        el("draft").hidden = true;
-        card.hidden = false;
-        show(work);
-        back.focus();
+        k("draft").hidden = true;
+        p.hidden = false;
+        e(T);
+        I.focus();
         break;
     }
   };
-  return (verse) => {
-    if (verse) {
-      if (!card.hidden) back.click();
-      if (body.value && !confirm("Append these lines to your draft?")) return;
-      body.value +=
-        (body.value
+  return (m) => {
+    if (m) {
+      if (!p.hidden) I.click();
+      if (a.value && !confirm("Append these lines to your draft?")) return;
+      a.value +=
+        (a.value
           ? `
 
 `
-          : "") + verse;
-      save();
-      body.focus();
+          : "") + m;
+      x();
+      a.focus();
     }
-    if (unavailable) announce("write", note.textContent);
+    if (o) q("write", l.textContent);
   };
 }
 // internal/prompts/words.json
-var words_default = {
+var V = {
   Quiet: {
     object: [
       "garden",
@@ -1212,7 +1179,7 @@ var words_default = {
   },
 };
 // internal/prompts/fragments.json
-var fragments_default = {
+var G = {
   Quiet: {
     image: [
       "steam on a mirror",
@@ -1531,313 +1498,304 @@ var fragments_default = {
 };
 
 // web/ts/prompts.ts
-function historyOf() {
-  const items = [];
-  let index = -1;
+function ee() {
+  const n = [];
+  let y = -1;
   return {
     get current() {
-      return items[index];
+      return n[y];
     },
-    canMove(step) {
-      return !!items[index + step];
+    canMove(b) {
+      return !!n[y + b];
     },
-    move(step) {
-      if (this.canMove(step)) index += step;
+    move(b) {
+      if (this.canMove(b)) y += b;
     },
-    add(value) {
-      items.splice(++index, items.length, value);
-      if (items.length > 32) {
-        items.shift();
-        index--;
+    add(b) {
+      n.splice(++y, n.length, b);
+      if (n.length > 32) {
+        n.shift();
+        y--;
       }
     },
     clear() {
-      items.length = 0;
-      index = -1;
+      n.length = 0;
+      y = -1;
     },
   };
 }
-function pick(values, random) {
-  return values[Math.floor(random() * values.length)];
+function te(n, y) {
+  return n[Math.floor(y() * n.length)];
 }
-var key = (text) => text.normalize().toLowerCase();
-function composition(style, random = Math.random) {
-  const source = style === "Words" ? words_default : fragments_default;
-  const pool = Object.entries(source).flatMap(([tone, groups]) =>
-    Object.entries(groups).flatMap(([kind, texts]) =>
-      texts.map((text) => ({ tone, kind, text })),
+var B = (n) => n.normalize().toLowerCase();
+function P(n, y = Math.random) {
+  const b = n === "Words" ? V : G;
+  const v = Object.entries(b).flatMap(([r, s]) =>
+    Object.entries(s).flatMap(([l, g]) =>
+      g.map((f) => ({ tone: r, kind: l, text: f })),
     ),
   );
-  const history = historyOf();
-  function redraw(index, tone = history.current?.tone ?? "Any") {
-    const old = history.current?.slots ?? [];
-    const slots = old.slice();
-    const changing = (i) =>
-      !old[i]?.locked && (index === undefined || i === index);
-    if (![0, 1, 2].some(changing)) return;
-    const kinds = new Set(
-      old.filter((_, i) => !changing(i)).map((s) => s.kind),
-    );
-    const used = new Set(old.map((s) => key(s.text)));
-    for (let i = 0; i < 3; i++) {
-      if (!changing(i)) continue;
-      const choices = pool.filter(
-        (s) => (tone === "Any" || tone === s.tone) && !used.has(key(s.text)),
+  const a = ee();
+  function i(r, s = a.current?.tone ?? "Any") {
+    const l = a.current?.slots ?? [];
+    const g = l.slice();
+    const f = (o) => !l[o]?.locked && (r === undefined || o === r);
+    if (![0, 1, 2].some(f)) return;
+    const p = new Set(l.filter((o, w) => !f(w)).map((o) => o.kind));
+    const e = new Set(l.map((o) => B(o.text)));
+    for (let o = 0; o < 3; o++) {
+      if (!f(o)) continue;
+      const w = v.filter(
+        (c) => (s === "Any" || s === c.tone) && !e.has(B(c.text)),
       );
-      const varied = choices.filter((s) => !kinds.has(s.kind));
-      const { text, kind } = pick(varied.length ? varied : choices, random);
-      slots[i] = { text, kind, locked: false };
-      used.add(key(text));
-      kinds.add(kind);
+      const C = w.filter((c) => !p.has(c.kind));
+      const { text: M, kind: t } = te(C.length ? C : w, y);
+      g[o] = { text: M, kind: t, locked: false };
+      e.add(B(M));
+      p.add(t);
     }
-    history.add({ slots, tone });
+    a.add({ slots: g, tone: s });
   }
-  redraw();
+  i();
   return {
-    history,
-    redraw,
+    history: a,
+    redraw: i,
     get draw() {
-      return history.current;
+      return a.current;
     },
     get text() {
       return this.draw.slots
-        .map((s) => s.text)
+        .map((r) => r.text)
         .join(
-          style === "Words"
+          n === "Words"
             ? " · "
             : `
 `,
         );
     },
-    lock(index, locked) {
-      const slots = this.draw.slots;
-      slots[index] = { ...slots[index], locked };
+    lock(r, s) {
+      const l = this.draw.slots;
+      l[r] = { ...l[r], locked: s };
     },
-    edit(index, input) {
-      const text = input.trim();
-      if (!text) return "Enter some text.";
-      if (style === "Words" && /\s/u.test(text))
+    edit(r, s) {
+      const l = s.trim();
+      if (!l) return "Enter some text.";
+      if (n === "Words" && /\s/u.test(l))
         return "Use Fragments for more than one word.";
-      if (Array.from(text).length > (style === "Words" ? 32 : 80))
+      if (Array.from(l).length > (n === "Words" ? 32 : 80))
         return "Please shorten this entry.";
-      if (
-        this.draw.slots.some((s, i) => i !== index && key(s.text) === key(text))
-      )
+      if (this.draw.slots.some((f, p) => p !== r && B(f.text) === B(l)))
         return "Already in this set.";
-      const slots = this.draw.slots.slice();
-      slots[index] = { text, kind: "custom", locked: true };
-      history.add({ ...this.draw, slots });
+      const g = this.draw.slots.slice();
+      g[r] = { text: l, kind: "custom", locked: true };
+      a.add({ ...this.draw, slots: g });
       return "";
     },
   };
 }
 
 // web/ts/inkling.ts
-function wordSets() {
+function J() {
   return {
     style: "Words",
-    Words: composition("Words"),
-    Fragments: composition("Fragments"),
+    Words: P("Words"),
+    Fragments: P("Fragments"),
   };
 }
-function bindWords(sets, again, changed) {
-  const line = document.querySelector(".composition");
-  const slots = [...line.querySelectorAll("button")];
-  const current = () => sets[sets.style];
-  const rows = [...el("locks").querySelectorAll(".word-row")].map((row, i) => {
-    const label = row.querySelector("label");
-    const lock = label.querySelector("input");
-    const input = row.querySelector("[type=text]");
-    const [edit, save, cancel] = row.querySelectorAll("button");
-    function editing(on) {
-      label.hidden = edit.hidden = on;
-      input.hidden = save.hidden = cancel.hidden = !on;
-      input.setCustomValidity("");
-      input.value = on ? current().draw.slots[i].text : "";
-      if (on) {
-        input.focus();
-        input.select();
+function ne(n, y, b) {
+  const v = document.querySelector(".composition");
+  const a = [...v.querySelectorAll("button")];
+  const i = () => n[n.style];
+  const r = [...k("locks").querySelectorAll(".word-row")].map((l, g) => {
+    const f = l.querySelector("label");
+    const p = f.querySelector("input");
+    const e = l.querySelector("[type=text]");
+    const [o, w, C] = l.querySelectorAll("button");
+    function M(t) {
+      f.hidden = o.hidden = t;
+      e.hidden = w.hidden = C.hidden = !t;
+      e.setCustomValidity("");
+      e.value = t ? i().draw.slots[g].text : "";
+      if (t) {
+        e.focus();
+        e.select();
       }
     }
-    edit.onclick = () => {
-      render();
-      editing(true);
+    o.onclick = () => {
+      s();
+      M(true);
     };
-    cancel.onclick = () => {
-      editing(false);
-      edit.focus();
+    C.onclick = () => {
+      M(false);
+      o.focus();
     };
-    save.onclick = () => {
-      input.setCustomValidity(current().edit(i, input.value));
-      if (!input.reportValidity()) return;
-      render();
-      edit.focus();
+    w.onclick = () => {
+      e.setCustomValidity(i().edit(g, e.value));
+      if (!e.reportValidity()) return;
+      s();
+      o.focus();
     };
-    input.oninput = () => input.setCustomValidity("");
-    input.onkeydown = (event) => {
-      if (event.isComposing) return;
-      if (event.key === "Escape" || event.key === "Enter") {
-        event.preventDefault();
-        (event.key === "Escape" ? cancel : save).click();
+    e.oninput = () => e.setCustomValidity("");
+    e.onkeydown = (t) => {
+      if (t.isComposing) return;
+      if (t.key === "Escape" || t.key === "Enter") {
+        t.preventDefault();
+        (t.key === "Escape" ? C : w).click();
       }
     };
-    lock.onchange = () => {
-      current().lock(i, lock.checked);
-      render();
+    p.onchange = () => {
+      i().lock(g, p.checked);
+      s();
     };
-    slots[i].onclick = () => {
-      current().redraw(i);
-      render();
+    a[g].onclick = () => {
+      i().redraw(g);
+      s();
     };
     return () => {
-      editing(false);
-      const { text, locked } = current().draw.slots[i];
-      label.querySelector("span").textContent = label.querySelector("svg")
-        ? text
-        : `Lock ${text}`;
-      lock.setAttribute("aria-label", `Lock ${text}`);
-      lock.checked = locked;
-      input.setAttribute("aria-label", `Replacement for ${text}`);
-      edit.setAttribute("aria-label", `Edit ${text}`);
-      const slot = slots[i];
-      slot.disabled = locked;
-      slot.setAttribute(
-        "aria-label",
-        locked ? `${text}, locked` : `Change ${text}`,
-      );
-      if (slot.textContent !== text) slot.textContent = text;
+      M(false);
+      const { text: t, locked: c } = i().draw.slots[g];
+      f.querySelector("span").textContent = f.querySelector("svg")
+        ? t
+        : `Lock ${t}`;
+      p.setAttribute("aria-label", `Lock ${t}`);
+      p.checked = c;
+      e.setAttribute("aria-label", `Replacement for ${t}`);
+      o.setAttribute("aria-label", `Edit ${t}`);
+      const x = a[g];
+      x.disabled = c;
+      x.setAttribute("aria-label", c ? `${t}, locked` : `Change ${t}`);
+      if (x.textContent !== t) x.textContent = t;
     };
   });
-  function render() {
-    const { history, draw } = current();
-    const fragments = sets.style === "Fragments";
-    line.classList.toggle("fragments", fragments);
-    const separator = fragments
+  function s() {
+    const { history: l, draw: g } = i();
+    const f = n.style === "Fragments";
+    v.classList.toggle("fragments", f);
+    const p = f
       ? `
 `
       : " · ";
-    for (const node of line.childNodes)
-      if (node.nodeType === Node.TEXT_NODE && node.textContent !== separator)
-        node.textContent = separator;
-    el("inkling-hint").textContent = fragments
+    for (const e of v.childNodes)
+      if (e.nodeType === Node.TEXT_NODE && e.textContent !== p)
+        e.textContent = p;
+    k("inkling-hint").textContent = f
       ? "Three ideas to write from."
       : "Three words to write from.";
-    rows.forEach((sync) => sync());
-    again.disabled = draw.slots.every((s) => s.locked);
-    button("prompt-back").disabled = !history.canMove(-1);
-    button("prompt-forward").disabled = !history.canMove(1);
-    changed();
+    r.forEach((e) => e());
+    y.disabled = g.slots.every((e) => e.locked);
+    S("prompt-back").disabled = !l.canMove(-1);
+    S("prompt-forward").disabled = !l.canMove(1);
+    b();
   }
   return {
-    setStyle(style) {
-      sets.style = style;
-      render();
+    setStyle(l) {
+      n.style = l;
+      s();
     },
-    render,
+    render: s,
     get text() {
-      return current().text;
+      return i().text;
     },
-    next(tone) {
-      current().redraw(undefined, tone);
-      render();
+    next(l) {
+      i().redraw(undefined, l);
+      s();
     },
-    move(step) {
-      current().history.move(step);
-      render();
+    move(l) {
+      i().history.move(l);
+      s();
     },
     reset() {
-      Object.assign(sets, wordSets());
-      render();
+      Object.assign(n, J());
+      s();
     },
   };
 }
-function inkling(copy, send, announce) {
-  let revision = 0;
-  const again = button("again");
-  const sets = wordSets();
-  const tone = document.querySelector('[popovertarget="word-tone"]');
-  const style = document.querySelector('[popovertarget="word-style"]');
-  const lock = document.querySelector('[popovertarget="word-locks"]');
-  const choices = document.querySelectorAll("#word-tools input[type=radio]");
-  const words = bindWords(sets, again, () => {
-    const draw = sets[sets.style].draw;
-    for (const choice of choices)
-      choice.checked =
-        choice.value === (choice.name === "tone" ? draw.tone : sets.style);
-    tone.disabled = again.disabled;
-    tone.classList.toggle("chosen", draw.tone !== "Any");
-    style.classList.toggle("chosen", sets.style !== "Words");
-    const count = draw.slots.filter((s) => s.locked).length;
-    lock.textContent = count ? `Lock · ${count}` : "Lock";
-    lock.classList.toggle("chosen", count > 0);
-    revision++;
-    announce("");
+function Q(n, y, b) {
+  let v = 0;
+  const a = S("again");
+  const i = J();
+  const r = document.querySelector('[popovertarget="word-tone"]');
+  const s = document.querySelector('[popovertarget="word-style"]');
+  const l = document.querySelector('[popovertarget="word-locks"]');
+  const g = document.querySelectorAll("#word-tools input[type=radio]");
+  const f = ne(i, a, () => {
+    const e = i[i.style].draw;
+    for (const w of g)
+      w.checked = w.value === (w.name === "tone" ? e.tone : i.style);
+    r.disabled = a.disabled;
+    r.classList.toggle("chosen", e.tone !== "Any");
+    s.classList.toggle("chosen", i.style !== "Words");
+    const o = e.slots.filter((w) => w.locked).length;
+    l.textContent = o ? `Lock · ${o}` : "Lock";
+    l.classList.toggle("chosen", o > 0);
+    v++;
+    b("");
   });
-  again.onclick = () => words.next();
-  for (const choice of choices) {
-    choice.onchange = () => {
-      if (choice.name === "tone") words.next(choice.value);
-      else words.setStyle(choice.value);
+  a.onclick = () => f.next();
+  for (const e of g) {
+    e.onchange = () => {
+      if (e.name === "tone") f.next(e.value);
+      else f.setStyle(e.value);
     };
-    choice.onclick = (event) => {
-      if (event.detail) choice.closest("[popover]").hidePopover();
+    e.onclick = (o) => {
+      if (o.detail) e.closest("[popover]").hidePopover();
     };
-    choice.onkeydown = (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        choice.click();
-        choice.closest("[popover]").hidePopover();
+    e.onkeydown = (o) => {
+      if (o.key === "Enter" || o.key === " ") {
+        o.preventDefault();
+        e.click();
+        e.closest("[popover]").hidePopover();
       }
     };
   }
-  const close = () => el("word-options").hidePopover();
-  button("prompt-back").onclick = () => {
-    words.move(-1);
-    close();
+  const p = () => k("word-options").hidePopover();
+  S("prompt-back").onclick = () => {
+    f.move(-1);
+    p();
   };
-  button("prompt-forward").onclick = () => {
-    words.move(1);
-    close();
+  S("prompt-forward").onclick = () => {
+    f.move(1);
+    p();
   };
-  button("prompt-reset").onclick = () => {
-    words.reset();
-    close();
+  S("prompt-reset").onclick = () => {
+    f.reset();
+    p();
   };
-  button("copy-words").onclick = async () => {
-    el("word-options").hidePopover();
-    const token = ++revision;
-    const copied = await copy(words.text);
-    if (revision === token) announce(copied ? "Copied." : "Could not copy.");
+  S("copy-words").onclick = async () => {
+    k("word-options").hidePopover();
+    const e = ++v;
+    const o = await n(f.text);
+    if (v === e) b(o ? "Copied." : "Could not copy.");
   };
-  button("send-words").onclick = () => {
-    el("word-options").hidePopover();
-    send(words.text);
+  S("send-words").onclick = () => {
+    k("word-options").hidePopover();
+    y(f.text);
   };
-  words.render();
-  el("word-tools").hidden = false;
+  f.render();
+  k("word-tools").hidden = false;
 }
 
 // web/ts/activities.ts
-function init(tools) {
-  let ready = false;
-  let editor, refreshGame, refreshDiscovery;
+function Ee(n) {
+  let y = false;
+  let b, v, a;
   return {
-    words(send, announce) {
-      if (!ready) inkling(tools.copyText, send, announce);
-      ready = true;
+    words(i, r) {
+      if (!y) Q(n.copyText, i, r);
+      y = true;
     },
-    write(verse) {
-      editor ??= writing(tools);
-      editor(verse);
+    write(i) {
+      b ??= N(n);
+      b(i);
     },
-    wander(list, today) {
-      refreshDiscovery ??= discovery(list, today, tools);
-      refreshDiscovery();
+    wander(i, r) {
+      a ??= _(i, r, n);
+      a();
     },
-    wordplay(list, today) {
-      refreshGame ??= games(list, today);
-      refreshGame();
+    wordplay(i, r) {
+      v ??= F(i, r);
+      v();
     },
   };
 }
-export { init };
+export { Ee as init };

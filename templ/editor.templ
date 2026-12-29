@@ -504,7 +504,7 @@ templ EditorContent(ctx context.Context, title string, poemID string, content st
 						hx-post={ editorAction(poemID) }
 						hx-target="#result-fullscreen"
 						hx-swap="innerHTML"
-									class="verse-editor-overlay-form"
+						class="verse-editor-overlay-form"
 					>
 						@CSRFField(ctx)
 						@If(poemID != "") {
@@ -535,7 +535,7 @@ templ EditorContent(ctx context.Context, title string, poemID string, content st
 				</div>
 			</div>
 		</dialog>
-		<script src="/static/js/editor.js"></script>
+		<script src={ authorAsset(ctx, "js/editor.js") }></script>
 	</div>
 }
 

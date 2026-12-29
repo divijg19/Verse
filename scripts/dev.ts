@@ -591,6 +591,8 @@ async function develop(config: ReturnType<typeof options>) {
     ]);
     const go = has(/\.(go|templ)$/);
     const authorCode =
+      (config.db && (authorJS || css || has(/\/static\//))) ||
+      has(/templ\/public_submit\.templ$/) ||
       has(/internal\/(prompts\/exercises\.json|sky\/stars\.csv)$/) ||
       (go &&
         (initial ||

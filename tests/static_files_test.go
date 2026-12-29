@@ -1,16 +1,44 @@
 package tests
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// TestStaticFilesAreRevalidated asserts that a static asset is rechecked with the server on every
+func assetURL(t *testing.T, name string) string {
+	t.Helper()
+	path := "static/" + name
+	if name == "css/output.css" {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			return "/" + path
+		}
+	}
+	sum := sha256.Sum256([]byte(readRepoFile(t, path)))
+	return fmt.Sprintf("/%s?v=%x", path, sum[:12])
+}
+
+func TestVersionedAssetCache(t *testing.T) {
+	srv := newTestServer(t)
+	path := assetURL(t, "js/navigation.js")
+	status, body, h := get(t, srv.URL+path, nil)
+	if status != 200 || body != readRepoFile(t, "static/js/navigation.js") || h.Get("Cache-Control") != "public, max-age=31536000, immutable" {
+		t.Fatal("fingerprint must serve exactly its immutable bytes")
+	}
+	for _, stale := range []string{path + "0", path + "&v=other", "/static/js/share.js?" + strings.SplitN(path, "?", 2)[1]} {
+		if _, _, h := get(t, srv.URL+stale, nil); h.Get("Cache-Control") != "no-cache" {
+			t.Fatalf("cached mismatched asset %s", stale)
+		}
+	}
+}
+
+// TestStaticFilesAreRevalidated asserts that a legacy URL is rechecked with the server on every
 // request rather than served from a long-lived cache.
 //
-// The author side serves its assets from fixed, unhashed URLs, so a cache long enough to outlive a
+// Old documents still reference fixed, unhashed URLs, so a cache long enough to outlive a
 // deploy keeps a browser on the previous release's script and stylesheet. That is not a
 // hypothetical: the Focus Mode close control stayed broken for a day after its fix was deployed,
 // because the browser was still running the older script.

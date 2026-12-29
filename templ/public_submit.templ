@@ -22,8 +22,8 @@ templ PublicSubmit(title, body, token, csrf string) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>Send a suggestion — { title }</title>
 			<meta name="robots" content="noindex, nofollow"/>
-			<link rel="stylesheet" href="/static/css/output.css"/>
-			<script src="/static/js/public_submit.js" defer></script>
+			<link rel="stylesheet" href={ authorAsset(ctx, "css/output.css") }/>
+			<script src={ authorAsset(ctx, "js/public_submit.js") } defer></script>
 			<style>
 				:root { color-scheme: dark; }
 				body {
@@ -137,7 +137,7 @@ templ PublicSubmitSent(name string) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>Suggestion sent — Verse</title>
 			<meta name="robots" content="noindex, nofollow"/>
-			<link rel="stylesheet" href="/static/css/output.css"/>
+			<link rel="stylesheet" href={ authorAsset(ctx, "css/output.css") }/>
 			<style>
 				/* The confirmation is a standalone document: these rules cannot live in PublicSubmit's
 				   style block, and output.css has no verse-public utilities. Keep them in step with

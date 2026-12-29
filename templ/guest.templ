@@ -40,8 +40,8 @@ templ GuestEditor(data GuestEditorData) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ data.Title } — Verse</title>
 			<meta name="robots" content="noindex, nofollow"/>
-			<link rel="stylesheet" href="/static/css/output.css"/>
-			<script src="/static/js/guest.js" defer></script>
+			<link rel="stylesheet" href={ authorAsset(ctx, "css/output.css") }/>
+			<script src={ authorAsset(ctx, "js/guest.js") } defer></script>
 			<style>
 				:root { color-scheme: dark; }
 				html, body { min-height: 100%; }
@@ -327,7 +327,7 @@ templ GuestProposalSent(name string) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>Suggestion sent — Verse</title>
 			<meta name="robots" content="noindex, nofollow"/>
-			<link rel="stylesheet" href="/static/css/output.css"/>
+			<link rel="stylesheet" href={ authorAsset(ctx, "css/output.css") }/>
 			<style>
 				:root { color-scheme: dark; }
 				body {

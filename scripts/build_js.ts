@@ -44,6 +44,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 
 /** One bundle: where its source is and where its output goes. */
 interface Bundle {
@@ -90,6 +91,19 @@ const bundles: Bundle[] = [
 /** The flags every bundle is built with. */
 const buildFlags = ["--target=browser"];
 
+// Gzip bytes, with headroom for compiler changes. Keep the reader independent
+// of the larger optional experiences.
+const budgets: Record<string, number> = {
+  "public.js": 12500,
+  "activities.js": 14500,
+  "cosmos.js": 25500,
+  "editor.js": 1600,
+  "guest.js": 1700,
+  "navigation.js": 20000,
+  "share.js": 11000,
+  "public_submit.js": 1000,
+};
+
 /**
  * Builds one bundle and formats the result.
  *
@@ -106,6 +120,9 @@ async function buildBundle(bundle: Bundle, destination: string): Promise<void> {
       "build",
       bundle.source,
       ...buildFlags,
+      ...(/\/(cosmos|activities)\.ts$/.test(bundle.source)
+        ? ["--minify-identifiers"]
+        : []),
       bundle.module ? "--format=esm" : "--format=iife",
       "--outfile",
       destination,
@@ -168,7 +185,19 @@ async function main(): Promise<void> {
     for (const bundle of bundles) {
       if (!(await isCurrent(bundle))) {
         stale.push(bundle.output);
+        continue;
       }
+      const name = bundle.output.split("/").pop()!;
+      const limit = budgets[name];
+      const size = gzipSync(
+        readFileSync(resolve(projectRoot(), bundle.output)),
+        { level: 6 },
+      ).length;
+      if (!limit || size > limit)
+        throw new Error(
+          `${name}: ${size} gzip bytes; budget ${limit ?? "missing"}`,
+        );
+      console.log(`${name}: ${size}/${limit} gzip bytes`);
     }
 
     if (stale.length > 0) {
