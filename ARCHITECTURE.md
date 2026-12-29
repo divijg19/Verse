@@ -379,6 +379,19 @@ append-only and a restore can itself be undone.
 
 ---
 
+## History and export reads
+
+History uses work-scoped cursors for drafts, suggestions and public submissions.
+Draft previews read at most 513 characters to detect truncation at 512. The
+full draft lookup and restore both require the work and version IDs. Guest
+autosave returns the row from its own upsert, so a second save cannot replace
+the first response.
+
+Full exports read works and revisions in one read-only repeatable-read
+transaction. Active-only exports exclude deleted revisions in SQL. Published
+exports use a single query without reading history. Serialization still buffers
+the download so a failed export can return an error before sending any bytes.
+
 ## Streak Logic
 
 Computed dynamically.

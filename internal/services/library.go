@@ -340,14 +340,35 @@ func CountDeletedPoems(ctx context.Context) (int, error) {
 // Deleted poems are included: their history is exactly what someone restoring an accidentally
 // deleted work needs, and a soft-deleted poem is still a row that exists.
 func ListPoemVersions(ctx context.Context, poemID string) ([]models.PoemVersion, error) {
+	return listVersions(ctx, poemID, "", 0)
+}
+
+// VersionPreviews returns at most 512 characters plus a truncation sentinel.
+func VersionPreviews(ctx context.Context, poemID, before string, limit int) ([]models.PoemVersion, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	return listVersions(ctx, poemID, before, limit)
+}
+
+func listVersions(ctx context.Context, poemID, before string, limit int) ([]models.PoemVersion, error) {
 	if err := database.Require(); err != nil {
 		return nil, err
 	}
-	rows, err := database.Pool.Query(ctx, `
+	query := `
         SELECT id, poem_id, content, recorded_at
         FROM poem_versions
         WHERE poem_id = $1
-        ORDER BY seq DESC`, poemID)
+        ORDER BY seq DESC`
+	args := []any{poemID}
+	if limit > 0 {
+		query = `SELECT id, poem_id, left(content,513), recorded_at
+		FROM poem_versions WHERE poem_id=$1
+		AND ($2::uuid IS NULL OR seq < (SELECT seq FROM poem_versions WHERE poem_id=$1 AND id=$2))
+		ORDER BY seq DESC LIMIT $3`
+		args = append(args, nullableCursor(before), limit)
+	}
+	rows, err := database.Pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -365,6 +386,13 @@ func ListPoemVersions(ctx context.Context, poemID string) ([]models.PoemVersion,
 		return nil, err
 	}
 	return out, nil
+}
+
+func nullableCursor(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
 }
 
 // GetPoemVersion returns a single version belonging to the given poem.

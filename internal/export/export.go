@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/divijg19/Verse/internal/database"
 	"github.com/divijg19/Verse/internal/models"
 )
@@ -291,6 +293,9 @@ type Options struct {
 	PublishedOnly bool
 }
 
+// The original read error takes precedence; after Commit the transaction is already closed.
+func discardRollback(error) {}
+
 // Build assembles a Document from the database.
 func Build(ctx context.Context, opts Options) (Document, error) {
 	doc := Document{
@@ -303,7 +308,19 @@ func Build(ctx context.Context, opts Options) (Document, error) {
 	if err := database.Require(); err != nil {
 		return doc, err
 	}
-	p := database.Pool
+	// Both scans must see the same edit, including its displaced revision.
+	// Published-only exports have a single scan and need no extra round trips.
+	queryRows := database.Pool.Query
+	var tx pgx.Tx
+	if !opts.PublishedOnly {
+		var err error
+		tx, err = database.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			return doc, fmt.Errorf("open export snapshot: %w", err)
+		}
+		defer func() { discardRollback(tx.Rollback(ctx)) }()
+		queryRows = tx.Query
+	}
 
 	// The published filter lives in the query, not in a Go loop: it keeps drafts' text out of memory
 	// and keeps one spelling of models.PublishedFilter, which source-level tests can see.
@@ -323,7 +340,7 @@ func Build(ctx context.Context, opts Options) (Document, error) {
 
 	query += ` ORDER BY created_at, id`
 
-	rows, err := p.Query(ctx, query)
+	rows, err := queryRows(ctx, query)
 	if err != nil {
 		return doc, fmt.Errorf("read poems: %w", err)
 	}
@@ -348,38 +365,42 @@ func Build(ctx context.Context, opts Options) (Document, error) {
 			doc.Poems[i].Versions = []Version{}
 		}
 	} else {
-		versionRows, err := p.Query(ctx, `
+		versionQuery := `
         SELECT pv.poem_id, pv.id, pv.content, pv.recorded_at
-        FROM poem_versions pv
-        ORDER BY pv.poem_id, pv.seq`)
+        FROM poem_versions pv`
+		if !opts.IncludeDeleted {
+			versionQuery += ` JOIN poems p ON p.id=pv.poem_id WHERE p.deleted_at IS NULL`
+		}
+		versionRows, err := queryRows(ctx, versionQuery+` ORDER BY pv.poem_id, pv.seq`)
 		if err != nil {
 			return doc, fmt.Errorf("read retained revisions: %w", err)
 		}
 		defer versionRows.Close()
 
-		byPoem := map[string][]Version{}
+		byPoem := make(map[string]*Poem, len(doc.Poems))
+		for i := range doc.Poems {
+			poem := &doc.Poems[i]
+			poem.Versions = []Version{}
+			byPoem[poem.ID] = poem
+		}
 		for versionRows.Next() {
 			var poemID string
 			var v Version
 			if err := versionRows.Scan(&poemID, &v.ID, &v.Content, &v.RecordedAt); err != nil {
 				return doc, fmt.Errorf("read retained revision: %w", err)
 			}
-			byPoem[poemID] = append(byPoem[poemID], v)
+			poem := byPoem[poemID]
+			if poem == nil {
+				return doc, fmt.Errorf("revision outside export snapshot: %s", poemID)
+			}
+			poem.Versions = append(poem.Versions, v)
 		}
 		if err := versionRows.Err(); err != nil {
 			return doc, fmt.Errorf("read retained revisions: %w", err)
 		}
 
-		// Oldest first, so a reader sees the history of a poem in the order it happened.
-		for i := range doc.Poems {
-			versions := byPoem[doc.Poems[i].ID]
-			if versions == nil {
-				// Empty, never null: a consumer reading the file back must be able to tell "no
-				// history" from "field absent", which is the kind of ambiguity that only surfaces
-				// during a restore.
-				versions = []Version{}
-			}
-			doc.Poems[i].Versions = versions
+		if err := tx.Commit(ctx); err != nil {
+			return doc, fmt.Errorf("finish export snapshot: %w", err)
 		}
 	}
 

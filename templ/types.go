@@ -190,6 +190,7 @@ type PrivateLinkView struct {
 
 // PoemVersionView is one superseded revision, as rendered in a poem's history.
 type PoemVersionView struct {
+	FullURL    string
 	ID         string
 	PoemID     string
 	Content    string
@@ -199,13 +200,14 @@ type PoemVersionView struct {
 
 // PoemHistory is a poem's history screen: the work itself, and what it used to say.
 type PoemHistory struct {
-	PoemID            string
-	Title             string
-	Current           string
-	Versions          []PoemVersionView
-	Proposals         []ProposalView
-	PublicSubmissions []PublicSubmissionView
-	Restored          string
+	OlderDrafts, OlderProposals, OlderSubmissions, Latest string
+	PoemID                                                string
+	Title                                                 string
+	Current                                               string
+	Versions                                              []PoemVersionView
+	Proposals                                             []ProposalView
+	PublicSubmissions                                     []PublicSubmissionView
+	Restored                                              string
 
 	// DeletedAt reports whether the work is currently in the recycle.
 	//

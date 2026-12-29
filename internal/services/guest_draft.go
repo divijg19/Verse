@@ -168,20 +168,17 @@ func SaveGuestDraft(ctx context.Context, session PrivateLinkSession, branch, raw
 		return GuestDraft{}, false, err
 	}
 
-	if _, err := database.Pool.Exec(ctx, `
+	// Return this write's row even if another tab saves immediately afterwards.
+	draft, err := scanDraft(database.Pool.QueryRow(ctx, `
         INSERT INTO guest_drafts (`+draftColumns+`)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (link_id, branch) DO UPDATE SET
             guest_name = EXCLUDED.guest_name,
             content = EXCLUDED.content,
-            updated_at = EXCLUDED.updated_at`,
+            updated_at = EXCLUDED.updated_at
+        RETURNING `+draftColumns,
 		session.LinkID, session.PoemID, branch, cleanGuestNameForService(name), normalised,
-		ContentHash(normalised), clock.NowUTC()); err != nil {
-		return GuestDraft{}, false, err
-	}
-	draft, err := scanDraft(database.Pool.QueryRow(ctx,
-		`SELECT `+draftColumns+` FROM guest_drafts WHERE link_id = $1 AND branch = $2`,
-		session.LinkID, branch))
+		ContentHash(normalised), clock.NowUTC()))
 	if err != nil {
 		return GuestDraft{}, false, err
 	}
