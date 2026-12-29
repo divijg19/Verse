@@ -348,7 +348,20 @@ func EditorContent(ctx context.Context, title string, poemID string, content str
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</textarea></div><div class=\"verse-editor-overlay-actions\"><div id=\"result-fullscreen\" role=\"status\" aria-live=\"polite\" class=\"verse-editor-status text-sm text-neutral-400\"><span class=\"verse-editor-status-message\"></span></div><button type=\"submit\" class=\"verse-editor-submit px-4 py-2 bg-purple-600 rounded-md hover:bg-purple-500 transition\"><span class=\"verse-editor-submit-text\">Save &amp; close</span> <span class=\"verse-editor-saving\">Saving</span></button></div></form></div></div></dialog><script src=\"/static/js/editor.js\"></script></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</textarea></div><div class=\"verse-editor-overlay-actions\"><div id=\"result-fullscreen\" role=\"status\" aria-live=\"polite\" class=\"verse-editor-status text-sm text-neutral-400\"><span class=\"verse-editor-status-message\"></span></div><button type=\"submit\" class=\"verse-editor-submit px-4 py-2 bg-purple-600 rounded-md hover:bg-purple-500 transition\"><span class=\"verse-editor-submit-text\">Save &amp; close</span> <span class=\"verse-editor-saving\">Saving</span></button></div></form></div></div></dialog><script src=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var18 string
+		templ_7745c5c3_Var18, templ_7745c5c3_Err = templruntime.NewAttributeExpression(authorAsset(ctx, "js/editor.js")).ResolveURL(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/editor.templ`, Line: 538, Col: 48}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var18)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "\"></script></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

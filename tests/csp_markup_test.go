@@ -65,7 +65,7 @@ func TestGuestEditorMarkupObeysThePolicy(t *testing.T) {
 	if inlineEventAttribute.MatchString(body) {
 		t.Error("guest page contains an inline event handler")
 	}
-	if !strings.Contains(body, `<script src="/static/js/guest.js" defer>`) {
+	if !strings.Contains(body, `<script src="`+assetURL(t, "js/guest.js")+`" defer>`) {
 		t.Error("guest page does not load its one first-party bundle")
 	}
 	// Both submit buttons must write their branch to a hidden field before the form is sent. A
@@ -117,7 +117,7 @@ func TestPublicSubmitMarkupObeysThePolicy(t *testing.T) {
 	if inlineEventAttribute.MatchString(body) {
 		t.Error("public page contains an inline event handler")
 	}
-	if !strings.Contains(body, `<script src="/static/js/public_submit.js" defer>`) {
+	if !strings.Contains(body, `<script src="`+assetURL(t, "js/public_submit.js")+`" defer>`) {
 		t.Error("public page does not load its one first-party bundle")
 	}
 }
@@ -239,7 +239,7 @@ func TestTheEditorOverlayControlsAreWiredByFile(t *testing.T) {
 	_, page, _ := get(t, srv.URL+"/editor", nil)
 
 	// The external script, referenced and not inlined.
-	if !strings.Contains(page, `src="/static/js/editor.js"`) {
+	if !strings.Contains(page, `src="`+assetURL(t, "js/editor.js")+`"`) {
 		t.Error("the editor does not reference /static/js/editor.js; removing the inline block must " +
 			"have replaced it, not simply deleted it")
 	}
@@ -277,7 +277,7 @@ func TestTheMobileNavigationControlsAreWiredByFile(t *testing.T) {
 		t.Error("the navigation no longer renders data-mobile-nav-close, so the sheet cannot be " +
 			"dismissed by tapping the backdrop")
 	}
-	if !strings.Contains(page, `src="/static/js/navigation.js"`) {
+	if !strings.Contains(page, `src="`+assetURL(t, "js/navigation.js")+`"`) {
 		t.Error("the navigation script is not referenced, so the delegated listeners never load")
 	}
 }

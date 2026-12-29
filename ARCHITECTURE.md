@@ -50,6 +50,12 @@ Used for:
 
 ### HTMX
 
+Author templates use the request's asset manifest. Each router snapshots the
+allowlisted files at startup; matching content fingerprints get immutable
+responses. Direct template rendering and missing assets use the plain paths.
+The editor installs document handlers once and wires each Focus dialog on
+first open, including cloned dialogs restored from HTMX history.
+
 HTMX handles:
 
 - Update a work without a full page reload

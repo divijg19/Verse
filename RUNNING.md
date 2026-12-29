@@ -1245,9 +1245,23 @@ build step is not there on a fresh checkout.
 
 ```bash
 bun scripts/build_js.ts             # rebuild the bundles
-bun scripts/build_js.ts --check     # fail if they are stale
+bun scripts/build_js.ts --check     # verify bytes and gzip budgets
 bun check                           # check the types
 ```
+
+`scripts/build_js.ts` shortens identifiers in Cosmos and Activities and checks
+all eight JavaScript bundles against individual gzip budgets. CI also runs
+the 1,000/5,000-work browser checks and reports Go allocation benchmarks.
+For local comparisons, run:
+
+```bash
+go test ./internal/publish ./internal/export -run '^$' -bench 'Benchmark(Publication|ArchiveWriters)$' -benchmem -benchtime=3x
+```
+
+The publication benchmarks separate rendering from validation for 24 and
+1,000 works mounted at `/verse`. The export benchmark serializes 1,000 works
+with two retained drafts each. Bytes per operation measure cumulative allocations,
+excluding database reads and fixture setup.
 
 Bun's bundler strips types and never checks them, so the type check is a separate step and it is a
 step and not a comment. It found twenty-one issues in the JavaScript it replaced, including one
@@ -1518,18 +1532,10 @@ a review, whereas the application refuses to serve content without a valid sessi
 - **Vendored assets.** `static/js/VENDOR.md` records what is vendored, which version, its licence,
   and its checksum. `static/js/VENDOR.sha256` is verified in CI; a modified vendored file fails the
   build.
-- **Static assets are revalidated, not cached.** The authoring side serves its script and stylesheet
-  from fixed, unhashed URLs — `/static/js/editor.js` and `/static/css/output.css` — so they are sent
-  with `Cache-Control: no-cache`. The browser checks with the server on every load and gets a `304`
-  when nothing changed, which costs a request and no body.
-
-  This matters more than it looks. A long cache on an unhashed URL means a browser that loaded the
-  site before a deploy keeps running the previous release's script, and a fix that has already
-  shipped appears to have done nothing. The Focus Mode close control stayed broken for a day after
-  its fix was deployed for exactly this reason.
-
-  Long caching would be safe with content-hashed filenames, the way the public site's stylesheet is
-  already hashed. That is not how the authoring side is built, so it revalidates instead.
+- **Author assets.** At startup the server fingerprints each available allowlisted
+  script and stylesheet. An exact `?v=` match serves the corresponding bytes with
+  one year of immutable caching. Unversioned and stale URLs revalidate. Restart the
+  server when replacing assets in place. Private HTML keeps `Cache-Control: no-store`.
 
 - **Health of the commit graph.** A change is validated when its pull request targets `main`, and
   again when it merges into `main`. Build and test, Chromium, Least privilege and Container

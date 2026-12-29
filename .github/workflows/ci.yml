@@ -148,6 +148,8 @@ jobs:
         # The comparison is byte for byte against a fresh build, formatted the same way. A bundle
         # that has drifted from its source is not a bundle that is nearly right.
         run: bun scripts/build_js.ts --check
+      - name: Report publication and export allocations
+        run: go test ./internal/publish ./internal/export -run '^$' -bench 'Benchmark(Publication|ArchiveWriters)$' -benchmem -benchtime=1x
 
       - name: Build Tailwind CSS
         run: bunx @tailwindcss/cli -i ./static/css/input.css -o ./static/css/output.css --minify
@@ -384,6 +386,7 @@ jobs:
           bun scripts/caelum-browser.ts
           bun scripts/reader-browser.ts
           bun scripts/cosmos-browser.ts
+          bun scripts/collection-performance.ts
 
   verify:
     name: Verify

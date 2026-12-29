@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"log"
 	"net/http"
@@ -17,6 +19,7 @@ import (
 	"github.com/divijg19/Verse/internal/handlers"
 	"github.com/divijg19/Verse/internal/linktoken"
 	"github.com/divijg19/Verse/internal/services"
+	"github.com/divijg19/Verse/templ"
 )
 
 // securityHeaders are applied to every response.
@@ -289,14 +292,6 @@ func NewRouter() (*chi.Mux, error) {
 	r.Use(bodyLimitMiddleware(cfg.MaxBodyBytes))
 	r.Use(middleware.Timeout(RequestTimeout))
 
-	r.NotFound(notFoundHandler)
-	r.MethodNotAllowed(methodNotAllowedHandler)
-
-	// Infrastructure. Public by necessity: the platform health probe must reach /health without a
-	// session, and the login page needs the stylesheet. Neither exposes content.
-	r.MethodFunc(http.MethodGet, "/health", healthHandler)
-	r.MethodFunc(http.MethodHead, "/health", healthHandler)
-
 	// An explicitly configured root is validated here, so a deployment that points the variable at
 	// something unusable stops with a message naming it rather than serving a 404 for every asset.
 	//
@@ -326,7 +321,17 @@ func NewRouter() (*chi.Mux, error) {
 			return nil, fmt.Errorf("VERSE_STATIC_DIR %q is not a directory", assetRoot)
 		}
 	}
-	r.Handle("/static/*", staticHandler(assetRoot))
+	static, versions := staticHandler(assetRoot)
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(templ.WithAssetVersions(r.Context(), versions)))
+		})
+	})
+	r.NotFound(notFoundHandler)
+	r.MethodNotAllowed(methodNotAllowedHandler)
+	r.MethodFunc(http.MethodGet, "/health", healthHandler)
+	r.MethodFunc(http.MethodHead, "/health", healthHandler)
+	r.Handle("/static/*", static)
 
 	// Authentication surface. Reachable without a session, and rate-limited only by the edge.
 	r.Get("/login", loginPageHandler(authCfg))
@@ -491,10 +496,19 @@ var staticAssets = map[string]string{
 // /app. Embedding with go:embed was rejected: it would force the generated stylesheet to exist at
 // compile time, coupling "go build" to the Tailwind step and breaking "go run" when the artifact is
 // absent.
-func staticHandler(root string) http.Handler {
+func staticHandler(root string) (http.Handler, map[string]string) {
 	allowed := make(map[string]string, len(staticAssets))
+	versions := make(map[string]string, len(staticAssets))
+	snapshots := make(map[string][]byte, len(staticAssets))
 	for name, rel := range staticAssets {
 		allowed[name] = filepath.Join(root, rel)
+		// Serve exactly the bytes hashed at startup, even during an in-place deploy.
+		// #nosec G304,G703 -- operator-configured root and fixed allowlist only.
+		if data, err := os.ReadFile(allowed[name]); err == nil {
+			sum := sha256.Sum256(data)
+			versions[name] = fmt.Sprintf("%x", sum[:12])
+			snapshots[name] = data
+		}
 	}
 
 	return http.StripPrefix("/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -519,19 +533,13 @@ func staticHandler(root string) http.Handler {
 			return
 		}
 
-		// Static assets are revalidated on every request rather than held in a cache.
-		//
-		// The author side serves its assets from fixed, unhashed URLs: /static/js/editor.js and
-		// /static/css/output.css. A long-lived cache on those URLs means a browser that loaded the
-		// site before a deploy keeps running the previous release's script and stylesheet, so a
-		// fix that has already shipped appears to have done nothing. The Focus Mode close control
-		// stayed broken for a day after its fix was deployed, because the browser was still
-		// running the older script.
-		//
-		// http.ServeFile sets Last-Modified and answers a matching If-Modified-Since with 304, so
-		// revalidation costs one request and no body. Caching these for any longer would need
-		// content-hashed filenames to be safe, and the author side has none.
+		if version := versions[name]; version != "" && r.URL.RawQuery == "v="+version {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(snapshots[name]))
+			return
+		}
+		// Legacy URLs and mismatched versions must always revalidate.
 		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFile(w, r, file)
-	}))
+	})), versions
 }

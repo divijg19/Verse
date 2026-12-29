@@ -32,11 +32,24 @@ func Login(ctx context.Context, csrf string, errMessage string) templ.Component 
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Verse</title><meta name=\"robots\" content=\"noindex, nofollow\"><link rel=\"stylesheet\" href=\"/static/css/output.css\"><style>\n\t\t\t\t:root { color-scheme: dark; }\n\t\t\t\thtml, body { height: 100%; }\n\t\t\t\tbody {\n\t\t\t\t\tmargin: 0;\n\t\t\t\t\tbackground:\n\t\t\t\t\t\tradial-gradient(circle at top, rgba(168, 85, 247, 0.12) 0%, rgba(10, 10, 10, 0) 34%),\n\t\t\t\t\t\tlinear-gradient(180deg, rgba(23, 23, 23, 0.88) 0%, rgba(10, 10, 10, 0.98) 72%);\n\t\t\t\t\tcolor: rgb(229, 229, 229);\n\t\t\t\t\tfont-family: ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif;\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\talign-items: center;\n\t\t\t\t\tjustify-content: center;\n\t\t\t\t\tpadding: 1.5rem;\n\t\t\t\t\tbox-sizing: border-box;\n\t\t\t\t}\n\t\t\t\t.verse-login-shell {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t\tmax-width: 25rem;\n\t\t\t\t\tborder: 1px solid rgb(38, 38, 38);\n\t\t\t\t\tborder-radius: 1.5rem;\n\t\t\t\t\tbackground: linear-gradient(180deg, rgba(23, 23, 23, 0.82) 0%, rgba(10, 10, 10, 0.5) 100%);\n\t\t\t\t\tbox-shadow: 0 24px 80px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(115, 115, 115, 0.1);\n\t\t\t\t\tpadding: 1.75rem 1.5rem 1.5rem;\n\t\t\t\t}\n\t\t\t\t.verse-login-heading {\n\t\t\t\t\tfont-family: Georgia, Cambria, \"Times New Roman\", Times, serif;\n\t\t\t\t\tfont-size: 2rem;\n\t\t\t\t\tline-height: 1;\n\t\t\t\t\tmargin: 0;\n\t\t\t\t\tcolor: rgb(245, 245, 245);\n\t\t\t\t}\n\t\t\t\t.verse-login-eyebrow {\n\t\t\t\t\tfont-size: 0.62rem;\n\t\t\t\t\tletter-spacing: 0.22em;\n\t\t\t\t\ttext-transform: uppercase;\n\t\t\t\t\tcolor: rgb(115, 115, 115);\n\t\t\t\t\tmargin: 0 0 0.6rem;\n\t\t\t\t}\n\t\t\t\t.verse-login-copy {\n\t\t\t\t\tfont-size: 0.9rem;\n\t\t\t\t\tline-height: 1.7;\n\t\t\t\t\tcolor: rgb(163, 163, 163);\n\t\t\t\t\tmargin: 0.75rem 0 1.5rem;\n\t\t\t\t}\n\t\t\t\t.verse-login-field {\n\t\t\t\t\tdisplay: block;\n\t\t\t\t\twidth: 100%;\n\t\t\t\t\tbox-sizing: border-box;\n\t\t\t\t\tbackground: rgba(10, 10, 10, 0.6);\n\t\t\t\t\tborder: 1px solid rgb(38, 38, 38);\n\t\t\t\t\tborder-radius: 0.6rem;\n\t\t\t\t\tpadding: 0.7rem 0.85rem;\n\t\t\t\t\tcolor: rgb(245, 245, 245);\n\t\t\t\t\tfont-size: 1rem;\n\t\t\t\t\toutline: none;\n\t\t\t\t\ttransition: border-color 150ms ease, box-shadow 150ms ease;\n\t\t\t\t}\n\t\t\t\t.verse-login-field:focus {\n\t\t\t\t\tborder-color: rgb(115, 115, 115);\n\t\t\t\t\tbox-shadow: inset 0 1px 0 rgba(163, 163, 163, 0.18);\n\t\t\t\t}\n\t\t\t\t.verse-login-submit {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t\tmargin-top: 1rem;\n\t\t\t\t\tmin-height: 2.625rem;\n\t\t\t\t\tborder: none;\n\t\t\t\t\tborder-radius: 0.375rem;\n\t\t\t\t\tbackground: rgb(147, 51, 234);\n\t\t\t\t\tcolor: rgb(250, 245, 255);\n\t\t\t\t\tfont-size: 1rem;\n\t\t\t\t\tcursor: pointer;\n\t\t\t\t\ttransition: background-color 150ms ease;\n\t\t\t\t}\n\t\t\t\t.verse-login-submit:hover { background: rgb(168, 85, 247); }\n\t\t\t\t.verse-login-error {\n\t\t\t\t\tmargin: 0 0 1rem;\n\t\t\t\t\tpadding: 0.7rem 0.85rem;\n\t\t\t\t\tborder: 1px solid rgba(127, 29, 29, 0.72);\n\t\t\t\t\tborder-radius: 0.6rem;\n\t\t\t\t\tbackground: rgba(69, 10, 10, 0.32);\n\t\t\t\t\tcolor: rgb(252, 165, 165);\n\t\t\t\t\tfont-size: 0.9rem;\n\t\t\t\t}\n\t\t\t\t.verse-login-footnote {\n\t\t\t\t\tmargin: 1.25rem 0 0;\n\t\t\t\t\tfont-size: 0.68rem;\n\t\t\t\t\tline-height: 1.6;\n\t\t\t\t\tcolor: rgb(82, 82, 82);\n\t\t\t\t}\n\t\t\t</style></head><body><main class=\"verse-login-shell\"><p class=\"verse-login-eyebrow\">Private</p><h1 class=\"verse-login-heading\">Verse</h1><p class=\"verse-login-copy\">This is the authoring room. It holds unfinished work.</p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Verse</title><meta name=\"robots\" content=\"noindex, nofollow\"><link rel=\"stylesheet\" href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Var2 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		var templ_7745c5c3_Var2 string
+		templ_7745c5c3_Var2, templ_7745c5c3_Err = templruntime.NewAttributeExpression(authorAsset(ctx, "css/output.css")).ResolveURL(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/login.templ`, Line: 17, Col: 67}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var2)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"><style>\n\t\t\t\t:root { color-scheme: dark; }\n\t\t\t\thtml, body { height: 100%; }\n\t\t\t\tbody {\n\t\t\t\t\tmargin: 0;\n\t\t\t\t\tbackground:\n\t\t\t\t\t\tradial-gradient(circle at top, rgba(168, 85, 247, 0.12) 0%, rgba(10, 10, 10, 0) 34%),\n\t\t\t\t\t\tlinear-gradient(180deg, rgba(23, 23, 23, 0.88) 0%, rgba(10, 10, 10, 0.98) 72%);\n\t\t\t\t\tcolor: rgb(229, 229, 229);\n\t\t\t\t\tfont-family: ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif;\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\talign-items: center;\n\t\t\t\t\tjustify-content: center;\n\t\t\t\t\tpadding: 1.5rem;\n\t\t\t\t\tbox-sizing: border-box;\n\t\t\t\t}\n\t\t\t\t.verse-login-shell {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t\tmax-width: 25rem;\n\t\t\t\t\tborder: 1px solid rgb(38, 38, 38);\n\t\t\t\t\tborder-radius: 1.5rem;\n\t\t\t\t\tbackground: linear-gradient(180deg, rgba(23, 23, 23, 0.82) 0%, rgba(10, 10, 10, 0.5) 100%);\n\t\t\t\t\tbox-shadow: 0 24px 80px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(115, 115, 115, 0.1);\n\t\t\t\t\tpadding: 1.75rem 1.5rem 1.5rem;\n\t\t\t\t}\n\t\t\t\t.verse-login-heading {\n\t\t\t\t\tfont-family: Georgia, Cambria, \"Times New Roman\", Times, serif;\n\t\t\t\t\tfont-size: 2rem;\n\t\t\t\t\tline-height: 1;\n\t\t\t\t\tmargin: 0;\n\t\t\t\t\tcolor: rgb(245, 245, 245);\n\t\t\t\t}\n\t\t\t\t.verse-login-eyebrow {\n\t\t\t\t\tfont-size: 0.62rem;\n\t\t\t\t\tletter-spacing: 0.22em;\n\t\t\t\t\ttext-transform: uppercase;\n\t\t\t\t\tcolor: rgb(115, 115, 115);\n\t\t\t\t\tmargin: 0 0 0.6rem;\n\t\t\t\t}\n\t\t\t\t.verse-login-copy {\n\t\t\t\t\tfont-size: 0.9rem;\n\t\t\t\t\tline-height: 1.7;\n\t\t\t\t\tcolor: rgb(163, 163, 163);\n\t\t\t\t\tmargin: 0.75rem 0 1.5rem;\n\t\t\t\t}\n\t\t\t\t.verse-login-field {\n\t\t\t\t\tdisplay: block;\n\t\t\t\t\twidth: 100%;\n\t\t\t\t\tbox-sizing: border-box;\n\t\t\t\t\tbackground: rgba(10, 10, 10, 0.6);\n\t\t\t\t\tborder: 1px solid rgb(38, 38, 38);\n\t\t\t\t\tborder-radius: 0.6rem;\n\t\t\t\t\tpadding: 0.7rem 0.85rem;\n\t\t\t\t\tcolor: rgb(245, 245, 245);\n\t\t\t\t\tfont-size: 1rem;\n\t\t\t\t\toutline: none;\n\t\t\t\t\ttransition: border-color 150ms ease, box-shadow 150ms ease;\n\t\t\t\t}\n\t\t\t\t.verse-login-field:focus {\n\t\t\t\t\tborder-color: rgb(115, 115, 115);\n\t\t\t\t\tbox-shadow: inset 0 1px 0 rgba(163, 163, 163, 0.18);\n\t\t\t\t}\n\t\t\t\t.verse-login-submit {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t\tmargin-top: 1rem;\n\t\t\t\t\tmin-height: 2.625rem;\n\t\t\t\t\tborder: none;\n\t\t\t\t\tborder-radius: 0.375rem;\n\t\t\t\t\tbackground: rgb(147, 51, 234);\n\t\t\t\t\tcolor: rgb(250, 245, 255);\n\t\t\t\t\tfont-size: 1rem;\n\t\t\t\t\tcursor: pointer;\n\t\t\t\t\ttransition: background-color 150ms ease;\n\t\t\t\t}\n\t\t\t\t.verse-login-submit:hover { background: rgb(168, 85, 247); }\n\t\t\t\t.verse-login-error {\n\t\t\t\t\tmargin: 0 0 1rem;\n\t\t\t\t\tpadding: 0.7rem 0.85rem;\n\t\t\t\t\tborder: 1px solid rgba(127, 29, 29, 0.72);\n\t\t\t\t\tborder-radius: 0.6rem;\n\t\t\t\t\tbackground: rgba(69, 10, 10, 0.32);\n\t\t\t\t\tcolor: rgb(252, 165, 165);\n\t\t\t\t\tfont-size: 0.9rem;\n\t\t\t\t}\n\t\t\t\t.verse-login-footnote {\n\t\t\t\t\tmargin: 1.25rem 0 0;\n\t\t\t\t\tfont-size: 0.68rem;\n\t\t\t\t\tline-height: 1.6;\n\t\t\t\t\tcolor: rgb(82, 82, 82);\n\t\t\t\t}\n\t\t\t</style></head><body><main class=\"verse-login-shell\"><p class=\"verse-login-eyebrow\">Private</p><h1 class=\"verse-login-heading\">Verse</h1><p class=\"verse-login-copy\">This is the authoring room. It holds unfinished work.</p>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Var3 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -48,43 +61,43 @@ func Login(ctx context.Context, csrf string, errMessage string) templ.Component 
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<p class=\"verse-login-error\" role=\"alert\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<p class=\"verse-login-error\" role=\"alert\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var3 string
-			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(errMessage)
+			var templ_7745c5c3_Var4 string
+			templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(errMessage)
 			if templ_7745c5c3_Err != nil {
 				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/login.templ`, Line: 116, Col: 59}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = If(hasError(errMessage)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = If(hasError(errMessage)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<form method=\"post\" action=\"/login\"><input type=\"hidden\" name=\"csrf\" value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<form method=\"post\" action=\"/login\"><input type=\"hidden\" name=\"csrf\" value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var4 string
-		templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(csrf).Resolve(ctx)
+		var templ_7745c5c3_Var5 string
+		templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(csrf).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
 			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/login.templ`, Line: 119, Col: 50}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\"> <label class=\"sr-only\" for=\"passphrase\">Passphrase</label> <input id=\"passphrase\" class=\"verse-login-field\" type=\"password\" name=\"passphrase\" autocomplete=\"current-password\" autofocus required placeholder=\"Passphrase\"> <button type=\"submit\" class=\"verse-login-submit\">Enter</button></form><p class=\"verse-login-footnote\">Published work is served separately, as static pages. This room is not indexed.</p></main></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "\"> <label class=\"sr-only\" for=\"passphrase\">Passphrase</label> <input id=\"passphrase\" class=\"verse-login-field\" type=\"password\" name=\"passphrase\" autocomplete=\"current-password\" autofocus required placeholder=\"Passphrase\"> <button type=\"submit\" class=\"verse-login-submit\">Enter</button></form><p class=\"verse-login-footnote\">Published work is served separately, as static pages. This room is not indexed.</p></main></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -115,20 +128,20 @@ func CSRFField(ctx context.Context) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<input type=\"hidden\" name=\"csrf\" value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<input type=\"hidden\" name=\"csrf\" value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var6 string
-		templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression(CSRFToken(ctx)).Resolve(ctx)
+		var templ_7745c5c3_Var7 string
+		templ_7745c5c3_Var7, templ_7745c5c3_Err = templruntime.NewAttributeExpression(CSRFToken(ctx)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
 			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templ/login.templ`, Line: 148, Col: 56}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var7)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

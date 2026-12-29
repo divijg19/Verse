@@ -59,6 +59,7 @@ function openEditorOverlay(node: Element): void {
   );
   if (!overlay || !base || !overlayTextarea) return;
 
+  wireDialog(overlay);
   overlayTextarea.value = base.value;
   overlay.showModal();
   setEditorOverlayState(true);
@@ -96,36 +97,45 @@ function syncEditorOverlay(node: HTMLTextAreaElement): void {
 // directly to each button would be equally acceptable to the policy and would not need this guard,
 // but the controls are inside an overlay that is hidden and re-shown, and delegation means the
 // wiring cannot be lost by a control being replaced without this file being touched.
-document.addEventListener("click", (event) => {
-  const opener = closestElement(event.target, "[data-editor-overlay-open]");
-  if (opener) {
-    openEditorOverlay(opener);
-    return;
-  }
+const install = document.body.dataset.editorWired !== "true";
+if (install) {
+  document.body.dataset.editorWired = "true";
+  document.addEventListener("click", (event) => {
+    const opener = closestElement(event.target, "[data-editor-overlay-open]");
+    if (opener) {
+      openEditorOverlay(opener);
+      return;
+    }
 
-  const closer = closestElement(event.target, "[data-editor-overlay-close]");
-  if (closer) {
-    closeEditorOverlay(closer);
-  }
-});
+    const closer = closestElement(event.target, "[data-editor-overlay-close]");
+    if (closer) {
+      closeEditorOverlay(closer);
+    }
+  });
 
-// input rather than keyup or change: the original attribute was oninput, and syncing on every
-// keystroke is what keeps the base textarea current if the overlay is closed without the close
-// handler running.
-document.addEventListener("input", (event) => {
-  const field = closestElement(event.target, "[data-editor-overlay-textarea]");
-  if (field instanceof HTMLTextAreaElement) {
-    syncEditorOverlay(field);
-  }
-});
+  // input rather than keyup or change: the original attribute was oninput, and syncing on every
+  // keystroke is what keeps the base textarea current if the overlay is closed without the close
+  // handler running.
+  document.addEventListener("input", (event) => {
+    const field = closestElement(
+      event.target,
+      "[data-editor-overlay-textarea]",
+    );
+    if (field instanceof HTMLTextAreaElement) {
+      syncEditorOverlay(field);
+    }
+  });
+}
 
 // The overlay is a native dialog, so Escape and the backdrop both close it. The close
 // event is the single place that copies the overlay text back to the base textarea,
 // clears the viewport state, and restores focus.
-const editorOverlay = document.querySelector<HTMLDialogElement>(
-  "[data-editor-overlay]",
-);
-if (editorOverlay) {
+// HTMX can restore a cloned dialog without rerunning its script. A WeakSet
+// distinguishes live nodes from clones without retaining old screens.
+const wiredDialogs = new WeakSet<HTMLDialogElement>();
+function wireDialog(editorOverlay: HTMLDialogElement) {
+  if (wiredDialogs.has(editorOverlay)) return;
+  wiredDialogs.add(editorOverlay);
   editorOverlay.addEventListener("close", () => {
     const root = editorOverlay.closest<HTMLElement>("[data-editor-root]");
     const base = root
@@ -161,25 +171,24 @@ if (editorOverlay) {
 // In Focus Mode, Save means Save & close: the overlay is a place to finish a poem, not a second
 // editor to stay in. Closing waits for the swap so htmx is not writing into a removed target, and a
 // rejected save (which htmx does not swap) leaves the overlay open with its message.
-document.addEventListener("htmx:afterSwap", (event) => {
-  const target = event.detail?.target;
-  const status = event.detail?.xhr?.status;
-  if (
-    (status !== undefined && status >= 400) ||
-    !(target instanceof HTMLElement) ||
-    target.id !== "result-fullscreen"
-  ) {
-    return;
-  }
-  const overlay = target.closest<HTMLDialogElement>("[data-editor-overlay]");
-  if (overlay) closeEditorOverlay(overlay);
-});
+if (install) {
+  document.addEventListener("htmx:afterSwap", (event) => {
+    const target = event.detail?.target;
+    const status = event.detail?.xhr?.status;
+    if (
+      (status !== undefined && status >= 400) ||
+      !(target instanceof HTMLElement) ||
+      target.id !== "result-fullscreen"
+    ) {
+      return;
+    }
+    const overlay = target.closest<HTMLDialogElement>("[data-editor-overlay]");
+    if (overlay) closeEditorOverlay(overlay);
+  });
 
-// Restore focus after an editor save. This used to be an hx-on attribute; htmx implements those with
-// new Function, which the content security policy blocks because script-src is 'self' with no
-// unsafe-eval. A first-party listener is the same behaviour within the policy.
-if (document.body.dataset.editorAfterRequestWired !== "true") {
-  document.body.dataset.editorAfterRequestWired = "true";
+  // Restore focus after an editor save. This used to be an hx-on attribute; htmx implements those with
+  // new Function, which the content security policy blocks because script-src is 'self' with no
+  // unsafe-eval. A first-party listener is the same behaviour within the policy.
   document.addEventListener("htmx:afterRequest", (event) => {
     const trigger = event.detail?.elt;
     if (!(trigger instanceof HTMLFormElement)) {

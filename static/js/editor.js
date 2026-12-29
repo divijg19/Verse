@@ -47,6 +47,7 @@
       "[data-editor-overlay-textarea]",
     );
     if (!overlay || !base || !overlayTextarea) return;
+    wireDialog(overlay);
     overlayTextarea.value = base.value;
     overlay.showModal();
     setEditorOverlayState(true);
@@ -67,28 +68,37 @@
     if (!base) return;
     base.value = node.value;
   }
-  document.addEventListener("click", (event) => {
-    const opener = closestElement(event.target, "[data-editor-overlay-open]");
-    if (opener) {
-      openEditorOverlay(opener);
-      return;
-    }
-    const closer = closestElement(event.target, "[data-editor-overlay-close]");
-    if (closer) {
-      closeEditorOverlay(closer);
-    }
-  });
-  document.addEventListener("input", (event) => {
-    const field = closestElement(
-      event.target,
-      "[data-editor-overlay-textarea]",
-    );
-    if (field instanceof HTMLTextAreaElement) {
-      syncEditorOverlay(field);
-    }
-  });
-  var editorOverlay = document.querySelector("[data-editor-overlay]");
-  if (editorOverlay) {
+  var install = document.body.dataset.editorWired !== "true";
+  if (install) {
+    document.body.dataset.editorWired = "true";
+    document.addEventListener("click", (event) => {
+      const opener = closestElement(event.target, "[data-editor-overlay-open]");
+      if (opener) {
+        openEditorOverlay(opener);
+        return;
+      }
+      const closer = closestElement(
+        event.target,
+        "[data-editor-overlay-close]",
+      );
+      if (closer) {
+        closeEditorOverlay(closer);
+      }
+    });
+    document.addEventListener("input", (event) => {
+      const field = closestElement(
+        event.target,
+        "[data-editor-overlay-textarea]",
+      );
+      if (field instanceof HTMLTextAreaElement) {
+        syncEditorOverlay(field);
+      }
+    });
+  }
+  var wiredDialogs = new WeakSet();
+  function wireDialog(editorOverlay) {
+    if (wiredDialogs.has(editorOverlay)) return;
+    wiredDialogs.add(editorOverlay);
     editorOverlay.addEventListener("close", () => {
       const root = editorOverlay.closest("[data-editor-root]");
       const base = root ? root.querySelector("[data-editor-base]") : null;
@@ -112,21 +122,20 @@
       }
     });
   }
-  document.addEventListener("htmx:afterSwap", (event) => {
-    const target = event.detail?.target;
-    const status = event.detail?.xhr?.status;
-    if (
-      (status !== undefined && status >= 400) ||
-      !(target instanceof HTMLElement) ||
-      target.id !== "result-fullscreen"
-    ) {
-      return;
-    }
-    const overlay = target.closest("[data-editor-overlay]");
-    if (overlay) closeEditorOverlay(overlay);
-  });
-  if (document.body.dataset.editorAfterRequestWired !== "true") {
-    document.body.dataset.editorAfterRequestWired = "true";
+  if (install) {
+    document.addEventListener("htmx:afterSwap", (event) => {
+      const target = event.detail?.target;
+      const status = event.detail?.xhr?.status;
+      if (
+        (status !== undefined && status >= 400) ||
+        !(target instanceof HTMLElement) ||
+        target.id !== "result-fullscreen"
+      ) {
+        return;
+      }
+      const overlay = target.closest("[data-editor-overlay]");
+      if (overlay) closeEditorOverlay(overlay);
+    });
     document.addEventListener("htmx:afterRequest", (event) => {
       const trigger = event.detail?.elt;
       if (!(trigger instanceof HTMLFormElement)) {

@@ -62,7 +62,7 @@ func TestPublicLinkRecordsEverySubmission(t *testing.T) {
 			t.Fatalf("submit = %d; body: %s", status, truncate([]byte(body)))
 		}
 		if !strings.Contains(body, `.verse-public-card {`) ||
-			!strings.Contains(body, `<link rel="stylesheet" href="/static/css/output.css">`) {
+			!strings.Contains(body, `<link rel="stylesheet" href="`+assetURL(t, "css/output.css")+`">`) {
 			t.Error("the POST confirmation renders without its card styling")
 		}
 	}
@@ -340,7 +340,7 @@ func TestPublicCarouselShowsOnlyTheLinkedWork(t *testing.T) {
 		`data-public-copy-text`,
 		`data-public-actions hidden`,
 		`data-public-copy-hint`,
-		`<script src="/static/js/public_submit.js" defer>`,
+		`<script src="` + assetURL(t, "js/public_submit.js") + `" defer>`,
 		`name="csrf" value="`,
 	} {
 		if !strings.Contains(page, needle) {
