@@ -65,7 +65,7 @@ func PublishPoemHandler(w http.ResponseWriter, r *http.Request) {
 	view.PublishedAt = state.PublishedAt
 	view.PublicArtifactFailed = artifactErr != nil
 
-	renderSurface(w, r, "library", templ.PoemViewContent(r.Context(), view))
+	renderSurface(w, r, "library", templ.PoemViewScreen(r.Context(), view))
 }
 
 // requestPublicSite reports whether the artifact was written, not whether deployment has finished.

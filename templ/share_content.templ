@@ -3,8 +3,32 @@ package templ
 import "fmt"
 
 templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
-	<div class="space-y-4">
+	<div class="verse-share-content space-y-4">
 		<style>
+			#viewport:has(.verse-share-panel) {
+				height: 100dvh;
+			}
+
+			@media (min-width: 1024px) {
+				/* Keep the heading and navigation fixed. Only the panel can
+				   scroll if a short window or larger text needs the space. */
+				.verse-share-content {
+					height: 100%;
+				}
+
+				.verse-share-panel {
+					max-height: 100%;
+					overflow-y: auto;
+				}
+			}
+
+			@media (min-width: 1024px) and (max-height: 56rem) {
+				#screen:has(.verse-share-panel) .verse-surface-shell {
+					padding-top: 1rem;
+					gap: 1rem;
+				}
+			}
+
 			.verse-share-panel {
 				min-width: 0;
 				padding: 1rem 1.1rem;
@@ -96,6 +120,7 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 			}
 
 			.verse-share-menu button {
+				min-height: 2.75rem;
 				padding: 0.55rem 0.65rem;
 				border: 0;
 				border-radius: 0.4rem;
@@ -184,7 +209,7 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 			.verse-share-link-copy,
 			.verse-share-link-revoke {
 				flex: none;
-				min-height: 2.25rem;
+				min-height: 2.75rem;
 				border-radius: 0.375rem;
 				font-size: 0.68rem;
 				padding: 0.35rem 0.6rem;
@@ -300,7 +325,8 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				height: min(38rem, calc(100dvh - 1.5rem));
 				box-sizing: border-box; margin: 0 auto; padding: 1rem 1.25rem;
 				border: 1px solid rgb(38,38,38); border-radius: 1rem;
-				background: rgba(23,23,23,0.97); overflow: hidden;
+				background: rgba(23,23,23,0.97);
+				overflow-y: auto; overscroll-behavior: contain;
 			}
 
 			/* The public link is singular, and the card is a preview: neither needs the private
@@ -382,7 +408,7 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				flex: 1 1 auto;
 				flex-direction: column;
 				gap: 0.4rem;
-				min-height: 0;
+				min-height: 9rem;
 				margin: 0 0 0.6rem;
 				overflow: auto;
 			}
@@ -392,6 +418,7 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 			}
 
 			.verse-card-preview canvas {
+				flex: none;
 				width: 100%;
 				height: auto;
 				border: 1px solid rgb(38 38 38);
@@ -409,13 +436,14 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 				gap: 1rem; flex: none;
 			}
 
-			.verse-share-dialog-title { font-family: Georgia, serif; font-size: 1.25rem; margin: 0; }
+			.verse-share-dialog-title { font-family: Georgia, serif; font-size: 1.25rem; margin: 0; overflow-wrap: anywhere; }
 			.verse-share-dialog-work {
 				flex: none; margin: 0.4rem 0; font-size: 0.82rem; overflow-wrap: anywhere;
 			}
 
 			.verse-share-dialog-close {
-				min-width: 2.625rem; min-height: 2.625rem;
+				flex: none; padding-inline: 0.5rem;
+				min-width: 2.75rem; min-height: 2.75rem;
 				border: 1px solid rgb(63 63 70); border-radius: 0.375rem;
 				background: transparent; color: rgb(212 212 212);
 				font-size: 1.1rem; cursor: pointer;
@@ -448,6 +476,7 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 			}
 
 			.verse-suggestion-meta {
+				overflow-wrap: anywhere;
 				margin: 0 0 0.35rem; font-size: 0.65rem;
 				letter-spacing: 0.04em; color: rgb(163,163,163);
 			}
@@ -462,20 +491,57 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 			}
 
 			@media (max-width: 1023px) {
+				/* Leave focused controls below the fixed navigation bar. */
+				#screen:has(.verse-share-panel) {
+					scroll-padding-top: calc(env(safe-area-inset-top) + 4rem);
+				}
+
 				.verse-share-modes {
 					grid-template-columns: 1fr;
 				}
+
+				/* Reserve the first row for both actions and let the open menu
+				   span the grid without covering the link controls below. */
+				.verse-share-menu-wrap[open] {
+					display: block;
+					grid-area: 1 / 1 / 2 / -1;
+				}
+
+				.verse-share-menu-wrap[open] > summary {
+					width: calc((100% - 0.75rem) / 2);
+				}
+
+				.verse-share-menu-wrap[open] + [data-card-open] {
+					grid-area: 1 / 2;
+					align-self: start;
+					z-index: 1;
+				}
+
+				.verse-share-menu {
+					position: static;
+					margin-top: 0.4rem;
+				}
 			}
 
-			/* In a short viewport, let the card itself scroll if the fixed controls need room. */
+			/* Keep lists readable when the dialog itself scrolls. */
 			@media (max-height: 30rem) {
-				.verse-share-dialog-card { overflow-y: auto; overscroll-behavior: contain; }
 				.verse-share-scroll { min-height: 7rem; }
+
+				/* Scroll the card and controls together in landscape. */
+				.verse-card-preview {
+					flex: none;
+					overflow: visible;
+				}
 			}
 
 			@media (max-width: 639px) {
 				.verse-share-panel {
 					padding: 1rem;
+				}
+
+				.verse-share-modes--pair .verse-share-mode {
+					gap: 0.4rem;
+					padding-inline: min(0.75rem, 3vw);
 				}
 
 				.verse-share-actions > * {
@@ -519,18 +585,24 @@ templ ShareContent(works []ShareWorkOption, publicAddressConfigured bool) {
 			</div>
 			<p class="verse-share-links-title">Copy</p>
 			<div class="verse-share-modes verse-share-modes--pair" role="group" aria-label="Copy">
-				<details class="verse-share-menu-wrap" data-copy-menu>
-					<summary class="verse-share-mode verse-panel-soft">
+				if len(works) == 0 {
+					<button type="button" class="verse-share-mode verse-panel-soft" disabled>
 						<p class="font-serif text-[1rem] leading-snug text-neutral-100">Copy Text</p>
-						<span class="verse-share-caret" aria-hidden="true"></span>
-					</summary>
-					<div class="verse-share-menu" role="group" aria-label="Text format">
-						<button type="button" data-copy-format="plain">Title and poem</button>
-						<button type="button" data-copy-format="poem">Poem only</button>
-						<button type="button" data-copy-format="markdown">Markdown</button>
-						<button type="button" data-copy-format="linked">Poem and link</button>
-					</div>
-				</details>
+					</button>
+				} else {
+					<details class="verse-share-menu-wrap" data-copy-menu>
+						<summary class="verse-share-mode verse-panel-soft">
+							<p class="font-serif text-[1rem] leading-snug text-neutral-100">Copy Text</p>
+							<span class="verse-share-caret" aria-hidden="true"></span>
+						</summary>
+						<div class="verse-share-menu" role="group" aria-label="Text format">
+							<button type="button" data-copy-format="plain">Title and poem</button>
+							<button type="button" data-copy-format="poem">Poem only</button>
+							<button type="button" data-copy-format="markdown">Markdown</button>
+							<button type="button" data-copy-format="linked">Poem and link</button>
+						</div>
+					</details>
+				}
 				<button type="button" data-card-open aria-haspopup="dialog" class="verse-share-mode verse-panel-soft">
 					<p class="font-serif text-[1rem] leading-snug text-neutral-100">Card Export</p>
 				</button>

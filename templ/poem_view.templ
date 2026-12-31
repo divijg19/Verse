@@ -9,7 +9,17 @@ templ PoemViewScreen(ctx context.Context, poem PoemView) {
 templ PoemViewContent(ctx context.Context, poem PoemView) {
 	<div class="verse-poem-view">
 		<style>
-				/* The screen is fixed; only the poem scrolls, so its controls stay reachable. */
+				/* Mobile browser controls can cover the bottom of a 100vh shell. */
+				#viewport:has(.verse-poem-view) {
+					height: 100dvh;
+				}
+
+				/* Keep the actions visible while reading. Allow the whole view to
+				   scroll if large text or a publication notice needs more space. */
+				#screen:has(.verse-poem-view) .verse-surface-body {
+					overflow-y: auto;
+				}
+
 				#screen:has(.verse-poem-view) .verse-surface-shell {
 					height: 100%;
 				}
@@ -24,10 +34,10 @@ templ PoemViewContent(ctx context.Context, poem PoemView) {
 
 				.verse-poem-view-card {
 					display: flex;
-					flex: 1 1 auto;
+					flex: 1 0 0;
 					flex-direction: column;
 					min-width: 0;
-					min-height: 0;
+					min-height: 13rem;
 					overflow: hidden;
 					padding: 1.25rem 1.25rem 1.1rem;
 				}
@@ -41,15 +51,14 @@ templ PoemViewContent(ctx context.Context, poem PoemView) {
 					align-items: center;
 					justify-content: space-between;
 					min-width: 0;
-					gap: 0.9rem;
-					flex-wrap: wrap;
+					gap: 0.5rem;
 				}
 
 				.verse-poem-view-nav {
 					display: inline-flex;
 					align-items: center;
-					flex-wrap: wrap;
-					gap: 0.55rem;
+					white-space: nowrap;
+					min-height: 1.5rem;
 					font-size: 0.68rem;
 				letter-spacing: 0.16em;
 				text-transform: uppercase;
@@ -101,7 +110,19 @@ templ PoemViewContent(ctx context.Context, poem PoemView) {
 				display: flex;
 				align-items: center;
 				gap: 0.75rem;
-				flex: none;
+				width: min(100%, 17.75rem);
+			}
+
+			.verse-poem-view-action-buttons form {
+				flex: 1;
+				min-width: 0;
+			}
+
+			.verse-poem-view-action-buttons button {
+				width: 100%;
+				min-width: 0;
+				padding-inline: 0.3rem;
+				overflow-wrap: anywhere;
 			}
 
 				.verse-poem-view-article {
@@ -139,17 +160,28 @@ templ PoemViewContent(ctx context.Context, poem PoemView) {
 
 			@media (max-width: 639px) {
 				.verse-poem-view-card {
-					padding: 1rem;
+					padding: 1rem min(1rem, 4vw);
 				}
 
 				.verse-poem-view-actions {
-					flex-direction: column;
-					align-items: flex-start;
+					gap: 1vw;
 				}
 
-				.verse-poem-view-action-buttons {
-					align-self: flex-end;
-					flex-wrap: wrap;
+				.verse-poem-view-nav {
+					font-size: min(0.75rem, 3.6vw);
+					letter-spacing: 0.04em;
+					min-height: 2rem;
+				}
+			}
+
+			/* A short landscape window needs a single scrolling reading area. */
+			@media (max-height: 30rem) {
+				.verse-poem-view,
+				.verse-poem-view-card,
+				.verse-poem-view-article {
+					height: auto;
+					flex: none;
+					overflow: visible;
 				}
 			}
 		</style>
